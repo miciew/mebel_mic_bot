@@ -2,14 +2,22 @@ import pandas as pd
 
 from config import DOC_SHEETS_URL, QUESTIONS_SHEETS_URL
 import asyncio
+import time
+from http.client import IncompleteRead
 from io import BytesIO
+from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 from services.cache import clear_cache
 from services.card_settings import refresh_card_settings, refresh_card_settings_async
 from services.colors import normalize_colors
+from services.catalog_snapshot import load_snapshot, save_snapshot
 
 SHEETS_TIMEOUT = 30
 REFRESH_TIMEOUT = 75
+SHEETS_ATTEMPTS = 3
+SHEETS_RETRY_DELAY = 1
+CATALOG_SNAPSHOT_PATH = Path(__file__).resolve().parents[1] / "data" / "catalog_snapshot.json"
 
 CATALOG_CACHE = None
 QUESTIONS_CACHE = None
@@ -95,13 +103,62 @@ def _normalize(df):
     return df
 
 
+def _fetch_sheet(url, *, label, deadline):
+    for attempt in range(1, SHEETS_ATTEMPTS + 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Истекло время загрузки Google Sheets")
+        try:
+            with urlopen(url, timeout=min(SHEETS_TIMEOUT, remaining)) as response:
+                return _normalize(pd.read_csv(BytesIO(response.read())))
+        except HTTPError as error:
+            if error.code not in (408, 429, 500, 502, 503, 504) or attempt == SHEETS_ATTEMPTS:
+                raise
+            reason = f"{type(error).__name__}: {str(error) or repr(error)}"
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
+            if attempt == SHEETS_ATTEMPTS:
+                raise
+            reason = f"{type(error).__name__}: {str(error) or repr(error)}"
+        delay = min(SHEETS_RETRY_DELAY * attempt, max(0, deadline - time.monotonic()))
+        print(f"⚠️ Не удалось загрузить лист {label} ({reason}); повтор {attempt + 1}/{SHEETS_ATTEMPTS} через {delay:g} сек.")
+        time.sleep(delay)
+
+
 def _fetch_sheets():
-    """Сетевые операции и подготовка данных без изменения рабочего кэша."""
+    """Повторы отдельных листов в пределах общего срока; рабочий кэш не меняется."""
+    deadline = time.monotonic() + REFRESH_TIMEOUT
     frames = []
-    for url in (DOC_SHEETS_URL, QUESTIONS_SHEETS_URL):
-        with urlopen(url, timeout=SHEETS_TIMEOUT) as response:
-            frames.append(_normalize(pd.read_csv(BytesIO(response.read()))))
+    for label, url in (("каталога", DOC_SHEETS_URL), ("вопросов", QUESTIONS_SHEETS_URL)):
+        try:
+            frames.append(_fetch_sheet(url, label=label, deadline=deadline))
+        except Exception as error:
+            print(f"❌ Ошибка загрузки листа {label}: {type(error).__name__}: {str(error) or repr(error)}")
+            raise
     return tuple(frames)
+
+
+def _save_snapshot(new_catalog, new_questions):
+    try:
+        save_snapshot(CATALOG_SNAPSHOT_PATH, (DOC_SHEETS_URL, QUESTIONS_SHEETS_URL), new_catalog, new_questions)
+    except Exception as error:
+        # Ошибка диска не отменяет успешно загруженные данные в памяти.
+        print(f"⚠️ Не удалось сохранить копию каталога: {type(error).__name__}")
+
+
+def restore_catalog_snapshot():
+    """Восстанавливаем только холодный кэш; свежие данные в памяти не заменяем."""
+    if CATALOG_CACHE is not None or QUESTIONS_CACHE is not None:
+        return False
+    try:
+        frames = load_snapshot(CATALOG_SNAPSHOT_PATH, (DOC_SHEETS_URL, QUESTIONS_SHEETS_URL))
+    except FileNotFoundError:
+        return False
+    except Exception as error:
+        print(f"⚠️ Копия каталога не прочитана: {type(error).__name__}")
+        return False
+    _install_sheets(*frames)
+    print(f"📦 Каталог восстановлен из локальной копии: {len(CATALOG_CACHE)} товаров, {len(QUESTIONS_CACHE)} вопросов")
+    return True
 
 
 def _install_sheets(new_catalog, new_questions):
@@ -124,6 +181,7 @@ async def _reload_catalog_data_async():
             asyncio.to_thread(_fetch_sheets), timeout=REFRESH_TIMEOUT
         )
         _install_sheets(*frames)
+        _save_snapshot(*frames)
         return True
     except Exception as error:
         _load_failed(error)
@@ -138,7 +196,9 @@ async def reload_catalog_async():
 
 def _load_failed(error):
     global CATALOG_CACHE, QUESTIONS_CACHE
-    print(f"❌ Ошибка обновления Google Sheets: {error}")
+    print(f"❌ Ошибка обновления Google Sheets: {type(error).__name__}: {str(error) or repr(error)}")
+    if restore_catalog_snapshot():
+        return
     if CATALOG_CACHE is None:
         CATALOG_CACHE = pd.DataFrame()
     if QUESTIONS_CACHE is None:
@@ -159,6 +219,7 @@ def _load():
         # Обновляем кэш только после успешной загрузки
         # обоих листов.
         _install_sheets(new_catalog, new_questions)
+        _save_snapshot(new_catalog, new_questions)
 
         print(
             f"✅ Google Sheets обновлены: "
@@ -167,16 +228,7 @@ def _load():
         )
 
     except Exception as error:
-        print(
-            f"❌ Ошибка обновления Google Sheets: {error}"
-        )
-
-        # Старый рабочий кэш сохраняем.
-        if CATALOG_CACHE is None:
-            CATALOG_CACHE = pd.DataFrame()
-
-        if QUESTIONS_CACHE is None:
-            QUESTIONS_CACHE = pd.DataFrame()
+        _load_failed(error)
 
     refresh_card_settings()
 
@@ -184,7 +236,7 @@ def _load():
 def get_catalog():
     global CATALOG_CACHE
 
-    if CATALOG_CACHE is None:
+    if CATALOG_CACHE is None and not restore_catalog_snapshot():
         _load()
 
     return CATALOG_CACHE
@@ -193,7 +245,7 @@ def get_catalog():
 def get_questions():
     global QUESTIONS_CACHE
 
-    if QUESTIONS_CACHE is None:
+    if QUESTIONS_CACHE is None and not restore_catalog_snapshot():
         _load()
 
     return QUESTIONS_CACHE

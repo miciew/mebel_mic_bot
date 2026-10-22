@@ -204,7 +204,13 @@ def format_search_summary(query, count):
 
     heading = "По выбранным условиям товаров не найдено." if count == 0 else f"🔎 Нашёл {count} {ending}."
     lines = [heading, "", "Ваш запрос:"]
+    if query.get("photo"):
+        lines.append("• По фотографии: похожая мебель")
+    if query.get("ids"):
+        lines.append("• ID: " + ", ".join(query["ids"]))
     for field, label in (
+        ("name", "Модель"),
+        ("factory", "Фабрика"),
         ("category", "Категория"),
         ("sub_category", "Тип"),
         ("color", "Цвет"),

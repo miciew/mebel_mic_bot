@@ -35,7 +35,7 @@ from handlers.photo_search import router as photo_search_router
 from services.photo_search import PhotoSearch
 
 from services.catalog import (catalog_refresh_loop, reload_catalog_async, get_catalog,
-                              add_catalog_listener, remove_catalog_listener)
+                              add_catalog_listener, remove_catalog_listener, restore_catalog_snapshot)
 from services.conversation import (
     clear_session,
     create_session,
@@ -169,7 +169,12 @@ async def main():
         # для редактирования ячеек и изменения структуры отправляют POST на публичный
         # HTTPS-обработчик в процессе бота; проверять секрет и вызывать reload_catalog_async().
         # После записи через API обновлять каталог напрямую, периодический опрос оставить резервным.
-        await reload_catalog_async()
+        initial_refresh_task = None
+        if restore_catalog_snapshot():
+            # С сохранённой копией начинаем принимать сообщения, пока сеть обновляет каталог.
+            initial_refresh_task = asyncio.create_task(reload_catalog_async())
+        else:
+            await reload_catalog_async()
         add_catalog_listener(photo_search.request_sync)
         photo_search.start()
         catalog_task = asyncio.create_task(catalog_refresh_loop(150))
@@ -178,6 +183,10 @@ async def main():
             print("Подключение к Telegram установлено. Запускаем polling.")
             await dp.start_polling(bot, close_bot_session=False)
         finally:
+            if initial_refresh_task is not None:
+                initial_refresh_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await initial_refresh_task
             remove_catalog_listener(photo_search.request_sync)
             await photo_search.close()
             notifications_task.cancel()

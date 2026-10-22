@@ -188,7 +188,7 @@ class PhotoSearch:
                 if not future.done():
                     future.set_result(result)
 
-    async def search(self, data):
+    async def search(self, data, *, params=None):
         if self.closed or not self.tasks:
             raise PhotoSearchUnavailable("Поиск не запущен")
         if self.active_queries >= self.queue_size:
@@ -202,6 +202,9 @@ class PhotoSearch:
             catalog = self.catalog_provider()
             if catalog is None or "ID" not in catalog.columns:
                 raise PhotoSearchUnavailable("Каталог временно недоступен")
+            if params:
+                from services.unified_search import candidate_catalog
+                catalog = candidate_catalog(catalog, params)
             return await asyncio.to_thread(
                 self.index.search, query, catalog, None, self.threshold,
                 max_score_drop=self.max_score_drop,

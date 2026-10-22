@@ -105,6 +105,7 @@ class SearchLimitSettingsTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(catalog, "QUESTIONS_CACHE", pd.DataFrame()), \
                 patch.object(catalog, "_catalog_listeners", [listener]), \
                 patch.object(catalog, "_fetch_sheets", return_value=(frame, pd.DataFrame())), \
+                patch.object(catalog, "_save_snapshot"), \
                 patch.object(settings, "fetch_card_settings", return_value=settings.parse_card_settings(sheet_values(17))):
             self.assertTrue(await catalog.reload_catalog_async())
         self.assertEqual(settings.get_search_limit(), 17)

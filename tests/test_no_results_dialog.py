@@ -260,6 +260,7 @@ class NoResultsDialogTests(unittest.IsolatedAsyncioTestCase):
         self.session["query"] = {"category": "диван", "color": "серый"}
         question = {"field": "color", "text": "Цвет?", "buttons": ["серый", "Хаки"]}
         await self.ns["send_question"](self.message(""), question)
+        question = deepcopy(self.session["current_question_data"])
         conversation.clear_current_question(1)
         await self.submit("Хаки")
         self.assertTrue(self.session["awaiting_no_results_action"])

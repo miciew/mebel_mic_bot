@@ -8,13 +8,15 @@ from aiogram.filters import Command, Filter
 from aiogram.types import Message
 
 from config import is_admin
-from handlers.dialog import send_product
-from keyboards.main_menu import photo_search_menu, main_menu
+from keyboards.main_menu import search_menu
 from services.catalog import get_catalog
-from services.conversation import get_session, set_search_results
+from services.conversation import get_session, set_search_results, clear_session, create_session, update_query
 from services.id_search import _id_index
 from services.photo_search import PhotoSearch, PhotoIndexNotReady, PhotoSearchBusy
 from services.photo_worker import MAX_IMAGE_BYTES, InvalidPhoto
+from services.unified_search import parse_search_request, candidate_catalog, SearchResult
+
+photo_search_menu = search_menu
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -59,11 +61,7 @@ class ActivePhotoSearch(Filter):
     async def __call__(self, message: Message):
         if message.chat.type != "private" or not message.from_user:
             return False
-        text = message.text or ""
-        if text.startswith("/") or text == "🏠 Главное меню":
-            return False
-        session = get_session(message.from_user.id)
-        return bool(session and session.get("search_mode") == "photo")
+        return bool(message.photo or message.document)
 
 
 class LimitedPhotoBuffer(io.BytesIO):
@@ -74,59 +72,69 @@ class LimitedPhotoBuffer(io.BytesIO):
 
 
 @router.message(ActivePhotoSearch())
-async def search_photo(message: Message, photo_search: PhotoSearch):
+async def search_photo(message: Message, photo_search: PhotoSearch, *, reuse_photo=False):
     user_id = message.from_user.id
-    session = get_session(user_id)
+    session = create_session(user_id)
     if message.media_group_id:
         await message.answer("Отправьте одну фотографию отдельным сообщением, без альбома.",
                              reply_markup=photo_search_menu)
         return
     media = message.photo[-1] if message.photo else message.document
-    if not media:
+    file_id = session.get("photo_file_id") if reuse_photo else (media.file_id if media else None)
+    if not file_id:
         await message.answer("Пришлите фотографию мебели или выберите другой способ поиска.",
                              reply_markup=photo_search_menu)
         return
-    if message.document and not (
+    if not reuse_photo and message.document and not (
         (message.document.mime_type or "").startswith("image/")
         or (message.document.file_name or "").casefold().endswith((".jpg", ".jpeg", ".png", ".webp"))
     ):
         await message.answer("Отправьте фотографию JPEG, PNG или WEBP.", reply_markup=photo_search_menu)
         return
-    if (media.file_size or 0) > MAX_IMAGE_BYTES:
+    if not reuse_photo and (media.file_size or 0) > MAX_IMAGE_BYTES:
         await message.answer("Отправьте фотографию размером до 10 МБ.", reply_markup=photo_search_menu)
         return
-    if session.get("photo_busy"):
+    if session.get("photo_busy") and (not reuse_photo or session.get("photo_busy_revision") == session.get("search_revision")):
         await message.answer("Предыдущая фотография ещё обрабатывается. Дождитесь результата.")
         return
+    if not reuse_photo:
+        request = parse_search_request(get_catalog(), message.caption or "", allow_llm=False)
+        clear_session(user_id)
+        session = create_session(user_id)
+        session["search_mode"] = "unified"
+        session["photo_file_id"] = file_id
+        update_query(user_id, {"photo": True})
+        if request.params or request.issues or request.ambiguous_name:
+            from handlers.unified_search import handle_text
+            request.params["photo"] = True
+            await handle_text(message, photo_search, text_override=message.caption, request_override=request)
+            return
     session["photo_busy"] = True
+    revision = session.get("search_revision", 0)
+    session["photo_busy_revision"] = revision
     set_search_results(user_id, [])
 
     def current():
-        return get_session(user_id) is session and session.get("search_mode") == "photo"
+        return get_session(user_id) is session and session.get("search_revision", 0) == revision
 
     try:
         await message.answer("Ищу похожую мебель…", reply_markup=photo_search_menu)
         with LimitedPhotoBuffer() as buffer:
-            await message.bot.download(media.file_id, destination=buffer)
-            products = await photo_search.search(buffer.getvalue())
+            await message.bot.download(file_id, destination=buffer)
+            params = {key: value for key, value in session["query"].items() if key != "photo"}
+            products = await photo_search.search(buffer.getvalue(), params=params) if params else await photo_search.search(buffer.getvalue())
         if not current():
             return
         # Цена, описание и доступность могли измениться во время обработки снимка.
         live = _id_index(get_catalog())
         products = [live[key][0] for product in products
-                    if len(live.get(key := str(product["ID"]).strip().casefold(), [])) == 1]
-        set_search_results(user_id, products)
-        if not products:
-            await message.answer(
-                "Похожая мебель не найдена. Попробуйте другой ракурс или выберите подбор по параметрам.",
-                reply_markup=photo_search_menu,
-            )
-            return
-        await message.answer(
-            f"Найдено похожих товаров: {len(products)}.\n"
-            "Листайте карточки или отправьте другую фотографию.", reply_markup=photo_search_menu,
-        )
-        await send_product(message, products[0], index=0, total=len(products))
+                     if len(live.get(key := str(product["ID"]).strip().casefold(), [])) == 1]
+        # Повторно проверяем условия по актуальным данным после долгого сравнения.
+        candidates = candidate_catalog(get_catalog(), session["query"])
+        allowed = {str(value).strip().casefold() for value in candidates.get("ID", [])}
+        products = [product for product in products if str(product["ID"]).strip().casefold() in allowed]
+        from handlers.unified_search import present_results
+        await present_results(message, SearchResult(products=products))
     except PhotoIndexNotReady:
         if current():
             await message.answer("Поиск по фото ещё подготавливается. Попробуйте позже или выберите другой поиск.",
@@ -144,10 +152,5 @@ async def search_photo(message: Message, photo_search: PhotoSearch):
             await message.answer("Не удалось выполнить поиск по фото. Попробуйте позже или выберите другой поиск.",
                                  reply_markup=photo_search_menu)
     finally:
-        session["photo_busy"] = False
-
-
-@router.message(F.chat.type == "private", F.photo | F.document)
-async def photo_without_search_mode(message: Message):
-    await message.answer("Для поиска похожей мебели нажмите «📷 Поиск по фото» в главном меню.",
-                         reply_markup=main_menu)
+        if session.get("photo_busy_revision") == revision:
+            session["photo_busy"] = False

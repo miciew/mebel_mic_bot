@@ -23,6 +23,7 @@ def create_session(user_id):
             "search_index": 0,
             "search_text": "",
             "started_from_parser": False,
+            "search_revision": 0,
         }
 
     return SESSIONS[user_id]
@@ -62,6 +63,7 @@ def restore_retry_context(user_id):
 
 def update_query(user_id, data):
     session = create_session(user_id)
+    session["search_revision"] = session.get("search_revision", 0) + 1
 
     # Новый ответ о размере полностью заменяет прежние границы этого измерения.
     dimension_fields = ("length_cm", "width_cm", "height_cm", "depth_cm")

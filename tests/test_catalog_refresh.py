@@ -2,6 +2,9 @@
 import asyncio
 from io import BytesIO
 import threading
+import time
+from http.client import IncompleteRead
+from urllib.error import HTTPError, URLError
 import unittest
 from unittest.mock import AsyncMock, Mock
 
@@ -28,9 +31,13 @@ class CatalogRefreshTests(unittest.IsolatedAsyncioTestCase):
             "_catalog_listeners": [],
             "refresh_card_settings_async": AsyncMock(),
             "normalize_colors": normalize_colors,
+            "time": Mock(monotonic=time.monotonic),
+            "SHEETS_ATTEMPTS": 3, "SHEETS_RETRY_DELAY": 0,
+            "HTTPError": HTTPError, "URLError": URLError, "IncompleteRead": IncompleteRead,
+            "_save_snapshot": Mock(), "restore_catalog_snapshot": Mock(return_value=False),
         }
         load_functions("services/catalog.py", {
-            "_normalize", "_fetch_sheets", "_install_sheets", "_load_failed",
+            "_normalize", "_fetch_sheet", "_fetch_sheets", "_install_sheets", "_load_failed",
             "reload_catalog_async", "_reload_catalog_data_async",
         }, self.ns)
         cache.set_cache("search", [{"ID": "1", "Цена": 100}])
@@ -47,13 +54,14 @@ class CatalogRefreshTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_second_sheet_failure_preserves_both_snapshots_and_cache(self):
         self.ns["urlopen"] = Mock(side_effect=[
-            BytesIO(b'ID,price\n1,200\n'), TimeoutError("questions unavailable"),
+            BytesIO(b'ID,price\n1,200\n'), *[TimeoutError("questions unavailable") for _ in range(3)],
         ])
         self.assertFalse(await self.ns["reload_catalog_async"]())
         self.assertIs(self.ns["CATALOG_CACHE"], self.old)
         self.assertIs(self.ns["QUESTIONS_CACHE"], self.questions)
         self.assertIsNotNone(cache.get_cache("search"))
-        self.assertEqual(self.ns["urlopen"].call_args.kwargs["timeout"], 10)
+        self.assertGreater(self.ns["urlopen"].call_args.kwargs["timeout"], 0)
+        self.assertLessEqual(self.ns["urlopen"].call_args.kwargs["timeout"], 10)
 
     async def test_slow_load_does_not_block_loop_or_install_after_timeout(self):
         started, release, finished = threading.Event(), threading.Event(), threading.Event()

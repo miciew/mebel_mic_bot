@@ -1,7 +1,6 @@
 
 from hashlib import sha256
-from config import ITEM_MENU_SEARCH, ITEM_MENU_PHOTO_SEARCH
-from keyboards.main_menu import NAME_SEARCH, ID_SEARCH
+from keyboards.main_menu import SHOW_RESULTS, NEW_SEARCH
 
 from aiogram.types import (
     ReplyKeyboardMarkup,
@@ -16,9 +15,7 @@ def no_results_keyboard():
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text=RETRY_ANSWER),
-             KeyboardButton(text=ITEM_MENU_SEARCH)],
-            [KeyboardButton(text=NAME_SEARCH), KeyboardButton(text=ID_SEARCH)],
-            [KeyboardButton(text=ITEM_MENU_PHOTO_SEARCH)],
+             KeyboardButton(text=RESTART_SEARCH)],
         ],
         resize_keyboard=True,
         is_persistent=True,
@@ -48,9 +45,12 @@ def make_keyboard(buttons, *, first_button_full_width=False):
     if row:
         rows.append(row)
 
+    rows.append([KeyboardButton(text=SHOW_RESULTS)])
     rows.append([
         KeyboardButton(text="⬅ Назад")
     ])
+
+    rows.append([KeyboardButton(text=NEW_SEARCH)])
 
     rows.append([
         KeyboardButton(text="🏠 Главное меню")

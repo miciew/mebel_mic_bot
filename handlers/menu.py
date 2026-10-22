@@ -27,25 +27,10 @@ router = Router()
 
 
 
-@router.message(F.text == ITEM_MENU_SEARCH)
+@router.message(F.text.in_({ITEM_MENU_SEARCH, "🔎 Подобрать мебель"}))
 async def start_search(message: Message):
-
-    user_id = message.from_user.id
-
-    clear_session(user_id)
-    create_session(user_id)
-
-    catalog_data = get_catalog()
-    if catalog_data is None or catalog_data.empty:
-        await message.answer("Каталог временно недоступен. Попробуйте позже.", reply_markup=main_menu)
-        return
-
-    question = get_next_question({})
-    if question:
-        add_question_history(user_id, question["field"])
-        await send_question(message, question)
-    else:
-        await message.answer("Введите запрос для поиска мебели.", reply_markup=main_menu)
+    from handlers.unified_search import begin_search
+    await begin_search(message)
 
 
 @router.message(F.text == NAME_SEARCH)

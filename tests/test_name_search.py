@@ -109,8 +109,8 @@ class NameSearchDialogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_exit_to_normal_search_and_start(self):
         await start_name_search(self.message)
-        with patch("handlers.menu.get_next_question", return_value=None), \
-             patch("handlers.menu.get_catalog", return_value=pd.DataFrame([{"ID": "1"}])):
+        with patch("services.search.get_next_question", return_value=None), \
+             patch("handlers.unified_search.get_catalog", return_value=pd.DataFrame([{"ID": "1"}])):
             await start_search(self.message)
         self.assertNotEqual(get_session(self.user_id).get("search_mode"), "name")
         await start_name_search(self.message)

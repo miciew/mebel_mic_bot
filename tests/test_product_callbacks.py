@@ -3,6 +3,7 @@ from contextlib import ExitStack
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
+import pandas as pd
 
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.methods import AnswerCallbackQuery
@@ -181,10 +182,13 @@ class ProductCallbackTests(unittest.IsolatedAsyncioTestCase):
     async def test_new_search_still_resets_session_after_expired_acknowledgement(self):
         event = callback("product:new_search")
         event.answer.side_effect = bad_request()
-        with patch("handlers.dialog.typing", new=AsyncMock()):
+        with patch("handlers.dialog.typing", new=AsyncMock()), \
+             patch("handlers.unified_search.get_catalog", return_value=pd.DataFrame(PRODUCTS)), \
+             patch("services.search.get_next_question", return_value=None):
             await dialog.product_new_search(event)
         self.assertEqual(conversation.get_search_results(1), [])
-        self.assertIn("Главное меню", event.message.answer.call_args.args[0])
+        self.assertIn("модель или артикул", event.message.answer.call_args.args[0])
+        self.assertEqual(event.message.answer.call_args.kwargs["parse_mode"], "MarkdownV2")
         event.answer.assert_awaited_once()
 
 

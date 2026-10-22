@@ -1,7 +1,7 @@
 """Вопросы задаются только по строкам листа questions."""
 import unittest
 from collections import Counter
-from unittest.mock import Mock, AsyncMock
+from unittest.mock import Mock, AsyncMock, patch
 from types import SimpleNamespace
 
 import pandas as pd
@@ -49,16 +49,11 @@ class SheetQuestionTests(unittest.TestCase):
 
 
 class SearchMenuTests(unittest.IsolatedAsyncioTestCase):
-    async def test_start_search_uses_sheet_question(self):
-        question = {"field": "category", "text": "Из Google Sheets", "buttons": ["кухня"]}
-        ns = {
-            "Message": object, "clear_session": Mock(), "create_session": Mock(),
-            "add_question_history": Mock(), "get_next_question": Mock(return_value=question),
-            "send_question": AsyncMock(), "main_menu": None,
-            "get_catalog": Mock(return_value=pd.DataFrame({"Категория": ["кухня"]})),
-        }
+    async def test_start_search_opens_unified_entry(self):
+        ns = {"Message": object}
         load_functions("handlers/menu.py", {"start_search"}, ns)
         message = SimpleNamespace(from_user=SimpleNamespace(id=1), answer=AsyncMock())
-        await ns["start_search"](message)
-        ns["send_question"].assert_awaited_once_with(message, question)
+        with patch("handlers.unified_search.begin_search", new_callable=AsyncMock) as begin:
+            await ns["start_search"](message)
+            begin.assert_awaited_once_with(message)
         message.answer.assert_not_called()

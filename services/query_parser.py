@@ -427,7 +427,7 @@ def normalize_corner_query(query, catalog):
     return query
 
 
-def parse_query(user_promt):
+def parse_query(user_promt, *, allow_llm=True):
     """
     Преобразует свободный текст пользователя
     в параметры поиска.
@@ -436,7 +436,8 @@ def parse_query(user_promt):
     определяет прямой тип, две — угловой. Остальное уточняется в диалоге.
     """
 
-    user_promt = user_promt.lower().strip()
+    # Позиции неоднозначных размеров относятся к исходному тексту, включая пробелы.
+    user_promt = user_promt.lower()
 
     # ---------------------------------------------------
     # Размеры
@@ -523,7 +524,7 @@ def parse_query(user_promt):
     missing_mechanism = result["mechanism"] in (None, WITH_MECHANISM) and bool(
         re.search(r"\bмеханизм\w*\b", user_promt)
     )
-    if len(words) >= 3 and not dimension_issues and (
+    if allow_llm and len(words) >= 3 and not dimension_issues and (
         (not dimension_params and need_llm(result)) or missing_mechanism
     ):
 

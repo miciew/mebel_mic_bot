@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from config import ADMIN_ID, ITEM_MENU_PHOTO_SEARCH
+from config import ADMIN_ID, ITEM_MENU_PHOTO_SEARCH, ITEM_MENU_SEARCH
 from handlers import dialog, menu, photo_search, start
 from keyboards.main_menu import ID_SEARCH, NAME_SEARCH, main_menu
 from services import catalog, conversation
@@ -365,12 +365,12 @@ class PhotoJourneys(unittest.IsolatedAsyncioTestCase):
         return [call.text for call in self.calls if call.__api_method__ == "sendMessage"]
 
     async def test_photo_menu_search_cards_pagination_and_second_query(self):
-        self.assertIn(ITEM_MENU_PHOTO_SEARCH, [b.text for row in main_menu.keyboard for b in row])
-        await self.send(ITEM_MENU_PHOTO_SEARCH)
+        self.assertIn(ITEM_MENU_SEARCH, [b.text for row in main_menu.keyboard for b in row])
+        await self.send(ITEM_MENU_SEARCH)
         await self.send_photo()
         self.service.search.assert_awaited_once()
         self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["A", "B"])
-        self.assertTrue(any("похожих товаров: 2" in t for t in self.texts()))
+        self.assertTrue(any("Нашёл 2" in t and "По фотографии" in t for t in self.texts()))
         self.assertFalse(any("%" in t for t in self.texts()))
         await self.click("product:next:0")
         self.assertEqual(conversation.get_search_index(1), 1)
@@ -385,7 +385,7 @@ class PhotoJourneys(unittest.IsolatedAsyncioTestCase):
             await self.send(ITEM_MENU_PHOTO_SEARCH)
             await self.send_photo()
         self.assertEqual(len(conversation.get_search_results(1)), 23)
-        self.assertTrue(any("похожих товаров: 23" in text for text in self.texts()))
+        self.assertTrue(any("Нашёл 23" in text for text in self.texts()))
         await self.click("product:prev:0")
         self.assertEqual(conversation.get_search_index(1), 22)
 
@@ -402,7 +402,7 @@ class PhotoJourneys(unittest.IsolatedAsyncioTestCase):
         await self.send(ITEM_MENU_PHOTO_SEARCH)
         self.service.search.return_value = []
         await self.send(document={"file_id": "doc", "file_unique_id": "doc", "mime_type": "image/png", "file_size": 100})
-        self.assertTrue(any("не найдена" in t for t in self.texts()))
+        self.assertTrue(any("товаров не найдено" in t for t in self.texts()))
         self.assertEqual(conversation.get_search_results(1), [])
         await self.send(ID_SEARCH)
         self.assertEqual(conversation.get_session(1)["search_mode"], "id")
@@ -410,10 +410,10 @@ class PhotoJourneys(unittest.IsolatedAsyncioTestCase):
         await self.send("🏠 Главное меню")
         self.assertNotIn("search_mode", conversation.get_session(1))
 
-    async def test_photo_outside_mode_explains_how_to_start_and_document_checks_bytes(self):
+    async def test_photo_without_mode_and_document_search_automatically(self):
         await self.send_photo()
-        self.assertTrue(any("нажмите" in t for t in self.texts()))
-        self.service.search.assert_not_awaited()
+        self.service.search.assert_awaited_once()
+        self.service.search.reset_mock()
         await self.send(ITEM_MENU_PHOTO_SEARCH)
         await self.send(document={"file_id": "doc", "file_unique_id": "doc", "file_name": "furniture.JPG",
                                   "mime_type": "application/octet-stream", "file_size": 100})

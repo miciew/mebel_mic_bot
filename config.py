@@ -8,7 +8,7 @@ load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 MANAGER_PHONE = os.getenv("MANAGER_PHONE", "79270677177")
 
-ITEM_MENU_SEARCH = "🔎 Подобрать мебель"
+ITEM_MENU_SEARCH = "🔎 Поиск мебели"
 ITEM_MENU_CATALOG = "📚 Каталог"
 ITEM_MENU_DELIVERY = "🚚 Доставка"
 ITEM_MENU_PAY = "💳 Условия рассрочки"

@@ -226,7 +226,12 @@ async def product_menu(event: Message | CallbackQuery):
 
 
 @router.message(F.text)
-async def dialog(message: Message):
+async def unified_dialog(message: Message, photo_search=None):
+    from handlers.unified_search import handle_text
+    await handle_text(message, photo_search)
+
+
+async def dialog(message: Message, *, parsed_override=None, preserve_query=False):
 
     # бот печатает...
     await typing(message)
@@ -398,7 +403,7 @@ async def dialog(message: Message):
                 await send_question(message, question)
             return
     elif not current_field or current_field == "category":
-        parsed = parse_query(text)
+        parsed = parse_query(text) if parsed_override is None else deepcopy(parsed_override)
         issues = parsed.pop("dimension_issues", [])
     else:
         parsed, issues = None, []
@@ -471,7 +476,7 @@ async def dialog(message: Message):
 
         # Если пользователь написал новый полноценный запрос
         # (определилась категория) — начинаем поиск заново.
-        if parsed.get("category"):
+        if parsed.get("category") and not preserve_query:
             clear_session(user_id)
             create_session(user_id)
 
@@ -1009,15 +1014,8 @@ async def product_new_search(callback: CallbackQuery):
 
     user_id = callback.from_user.id
 
-    # Полностью очищаем прошлый поиск
-    clear_session(user_id)
-    create_session(user_id)
-
-    # Возвращаем главное меню
-    await callback.message.answer(
-        "🏠 Главное меню\n\nВыберите действие:",
-        reply_markup=main_menu
-    )
+    from handlers.unified_search import begin_search
+    await begin_search(callback.message, user_id=user_id)
 
 
 # ==========================================================

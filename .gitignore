@@ -4,6 +4,7 @@ data/publications.db*
 data/product_drafts.db*
 data/photo_search.db*
 data/models/
+data/catalog_snapshot.json*
 __pycache__/
 *.pyc
 .venv/

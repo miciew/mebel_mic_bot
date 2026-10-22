@@ -283,7 +283,7 @@ class CustomerJourneys(unittest.IsolatedAsyncioTestCase):
         await self.send(NAME_SEARCH)
         await self.send("Адмирал")
         await self.send(ITEM_MENU_SEARCH)
-        self.assertNotIn("search_mode", conversation.get_session(1))
+        self.assertEqual(conversation.get_session(1)["search_mode"], "unified")
         self.assertEqual(conversation.get_current_question(1), "category")
 
     async def test_id_search_entry_clears_filters_and_skips_parser(self):
@@ -335,7 +335,7 @@ class CustomerJourneys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(conversation.get_search_results(1)[0]["ID"], "sofa-grey")
         await self.send(ID_SEARCH)
         await self.send(ITEM_MENU_SEARCH)
-        self.assertNotIn("search_mode", conversation.get_session(1))
+        self.assertEqual(conversation.get_session(1)["search_mode"], "unified")
         self.assertEqual(conversation.get_current_question(1), "category")
         await self.send(ID_SEARCH)
         await self.send("🏠 Главное меню")
@@ -357,10 +357,10 @@ class CustomerJourneys(unittest.IsolatedAsyncioTestCase):
     async def test_id_search_unavailable_catalog_preserves_search_mode(self):
         await self.send(ID_SEARCH)
         for unavailable in (pd.DataFrame(), self.products.drop(columns=["ID"])):
-            with patch.object(dialog, "get_catalog", return_value=unavailable):
+            with patch("handlers.unified_search.get_catalog", return_value=unavailable):
                 await self.send("sofa-grey")
             self.assertEqual(conversation.get_search_results(1), [])
-            self.assertEqual(conversation.get_session(1)["search_mode"], "id")
+            self.assertEqual(conversation.get_session(1)["search_mode"], "unified")
             self.assertIn("недоступен", self.replies()[-1].text)
 
     async def test_multiple_ids_keep_input_order_and_paginate_like_parameter_search(self):
@@ -369,7 +369,7 @@ class CustomerJourneys(unittest.IsolatedAsyncioTestCase):
             await self.send("wardrobe, SOFA-GREY\nsofa-red wardrobe")
         self.assertEqual([p["ID"] for p in conversation.get_search_results(1)],
                          ["wardrobe", "sofa-grey", "sofa-red"])
-        self.assertTrue(any("Найдено товаров: 3" in (r.text or "") for r in self.replies()))
+        self.assertTrue(any("Нашёл 3" in (r.text or "") for r in self.replies()))
         self.assertEqual(self.replies()[-1].reply_markup.inline_keyboard[1][1].text, "1/3")
         await self.click("product:next:0")
         self.assertIn("Адмирал", self.replies()[-1].text)
@@ -524,7 +524,9 @@ class CustomerJourneys(unittest.IsolatedAsyncioTestCase):
         await self.results()
         await self.click("product:new_search")
         self.assertEqual(conversation.get_search_results(1), [])
-        self.assertIn("Главное меню", self.replies()[-1].text)
+        self.assertIn("модель или артикул", self.replies()[-1].text)
+        self.assertEqual(self.replies()[-1].parse_mode, "MarkdownV2")
+        self.assertEqual(conversation.get_current_question(1), "category")
 
     async def test_long_product_details_are_deliverable(self):
         self.products["Характеристики"] = "Очень подробная характеристика. " * 180
@@ -644,13 +646,14 @@ for label, answer in [("negative", "-100"), ("nan", "NaN"), ("infinity", "inf"),
 
 
 class CustomerCardAudit(unittest.TestCase):
-    def test_id_search_button_is_next_to_name_search_in_menus(self):
+    def test_search_menus_use_one_entry_and_common_navigation(self):
         from keyboards.main_menu import main_menu, name_search_menu, id_search_menu
         from keyboards.dynamic import no_results_keyboard
         for markup in (main_menu, name_search_menu, id_search_menu, no_results_keyboard()):
             with self.subTest(markup=markup):
-                rows = [[button.text for button in row] for row in markup.keyboard]
-                self.assertIn([NAME_SEARCH, ID_SEARCH], rows)
+                labels = [button.text for row in markup.keyboard for button in row]
+                self.assertNotIn(NAME_SEARCH, labels)
+                self.assertNotIn(ID_SEARCH, labels)
 
     def test_html_special_characters_are_escaped(self):
         text = format_product({"Название": '<Стол & "Стул">', "Категория": "Мебель"})

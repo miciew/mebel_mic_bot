@@ -15,36 +15,20 @@ from config import ITEM_MENU_PHOTO_SEARCH
 
 NAME_SEARCH = "🔎 Поиск по названию"
 ID_SEARCH = "🔢 Поиск по ID"
+SHOW_RESULTS = "📋 Показать варианты"
+NEW_SEARCH = "🔄 Новый поиск"
 
-photo_search_menu = ReplyKeyboardMarkup(
+search_menu = ReplyKeyboardMarkup(
     keyboard=[
-        [KeyboardButton(text=NAME_SEARCH), KeyboardButton(text=ID_SEARCH)],
-        [KeyboardButton(text=ITEM_MENU_SEARCH), KeyboardButton(text=ITEM_MENU_PHOTO_SEARCH)],
-        [KeyboardButton(text="🏠 Главное меню")],
+        [KeyboardButton(text=SHOW_RESULTS)],
+        [KeyboardButton(text=NEW_SEARCH), KeyboardButton(text="🏠 Главное меню")],
     ],
     resize_keyboard=True,
-    input_field_placeholder="Отправьте одну фотографию мебели",
+    input_field_placeholder="Описание, модель, артикул или фотография",
 )
 
-name_search_menu = ReplyKeyboardMarkup(
-    keyboard=[
-        [KeyboardButton(text=NAME_SEARCH), KeyboardButton(text=ID_SEARCH)],
-        [KeyboardButton(text=ITEM_MENU_SEARCH), KeyboardButton(text=ITEM_MENU_PHOTO_SEARCH)],
-        [KeyboardButton(text="🏠 Главное меню")],
-    ],
-    resize_keyboard=True,
-    input_field_placeholder="Введите название товара или модели",
-)
-
-id_search_menu = ReplyKeyboardMarkup(
-    keyboard=[
-        [KeyboardButton(text=NAME_SEARCH), KeyboardButton(text=ID_SEARCH)],
-        [KeyboardButton(text=ITEM_MENU_SEARCH), KeyboardButton(text=ITEM_MENU_PHOTO_SEARCH)],
-        [KeyboardButton(text="🏠 Главное меню")],
-    ],
-    resize_keyboard=True,
-    input_field_placeholder="ID товаров через пробел или запятую",
-)
+# Совместимость с сохранёнными клавиатурами и прежними обработчиками.
+photo_search_menu = name_search_menu = id_search_menu = search_menu
 
 main_menu=ReplyKeyboardMarkup(
     keyboard=[
@@ -52,8 +36,6 @@ main_menu=ReplyKeyboardMarkup(
             KeyboardButton(text = ITEM_MENU_SEARCH),
             KeyboardButton(text = ITEM_MENU_CATALOG)
          ],
-        [KeyboardButton(text=NAME_SEARCH), KeyboardButton(text=ID_SEARCH)],
-        [KeyboardButton(text=ITEM_MENU_PHOTO_SEARCH)],
         [
             KeyboardButton(text = ITEM_MENU_PAY),
             KeyboardButton(text = ITEM_MENU_DELIVERY),
@@ -64,5 +46,5 @@ main_menu=ReplyKeyboardMarkup(
     ],
     resize_keyboard = True,
     is_persistent = True,
-    input_field_placeholder = f"Выберите <<{ITEM_MENU_SEARCH}>> и отправьте запрос"
+    input_field_placeholder = "Напишите запрос или отправьте фотографию мебели"
 )

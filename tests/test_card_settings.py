@@ -169,6 +169,7 @@ class SettingsRefreshTests(unittest.IsolatedAsyncioTestCase):
                 patch("services.catalog.QUESTIONS_CACHE", pd.DataFrame()), \
                 patch("services.catalog._catalog_listeners", [listener]), \
                 patch("services.catalog._fetch_sheets", return_value=(frame, pd.DataFrame())), \
+                patch("services.catalog._save_snapshot"), \
                 patch("services.card_settings.fetch_card_settings", return_value=latest):
             self.assertTrue(await catalog.reload_catalog_async())
             listener.assert_not_called()
@@ -184,6 +185,7 @@ class SettingsRefreshTests(unittest.IsolatedAsyncioTestCase):
                 patch("services.catalog.QUESTIONS_CACHE", pd.DataFrame()), \
                 patch("services.catalog._catalog_listeners", []), \
                 patch("services.catalog._fetch_sheets", return_value=(frame, pd.DataFrame())), \
+                patch("services.catalog._save_snapshot"), \
                 patch("services.card_settings.fetch_card_settings", side_effect=ValueError()):
             with self.assertLogs("services.card_settings", level="WARNING"):
                 self.assertTrue(await catalog.reload_catalog_async())
