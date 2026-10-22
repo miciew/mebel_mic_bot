@@ -1,0 +1,205 @@
+import asyncio
+import os
+import logging
+from contextlib import suppress
+
+from aiogram import Bot, Dispatcher, BaseMiddleware
+from aiogram.exceptions import TelegramNetworkError
+from aiogram.types import TelegramObject
+
+from config import BOT_TOKEN
+from config import (ADMIN_IDS, DOC_SHEETS_URL, GOOGLE_SERVICE_ACCOUNT_FILE,
+                    PUBLICATION_DATA_SHEET, PUBLICATION_DB_PATH, PUBLICATION_BATCH_SIZE)
+from handlers.publications import router as publications_router
+from services.channel_publisher import ChannelPublisher
+from services.publication_sheets import PublicationSheets
+from services.publication_store import PublicationStore
+from handlers.add_product import router as add_product_router
+from handlers.add_media import router as add_media_router
+from handlers.edit_product import router as edit_product_router
+from services.product_editing import ProductEditing
+from services.product_edit_drafts import ProductEditDrafts
+from services.media_addition import MediaAddition
+from services.media_drafts import MediaDrafts
+from services.product_creation import ProductCreation
+from services.product_drafts import ProductDrafts
+from services.product_sheets import ProductSheets
+from services.dropbox_storage import DropboxStorage
+from config import (PRODUCT_DRAFTS_DB_PATH, DROPBOX_APP_KEY, DROPBOX_APP_SECRET,
+                    DROPBOX_REFRESH_TOKEN, DROPBOX_ACCESS_TOKEN)
+
+from handlers.start import router as start_router
+from handlers.menu import router as menu_router
+from handlers.dialog import router as dialog_router
+from handlers.photo_search import router as photo_search_router
+from services.photo_search import PhotoSearch
+
+from services.catalog import (catalog_refresh_loop, reload_catalog_async, get_catalog,
+                              add_catalog_listener, remove_catalog_listener)
+from services.conversation import (
+    clear_session,
+    create_session,
+)
+
+from keyboards.main_menu import main_menu
+
+
+# ==========================================================
+# ГЛОБАЛЬНАЯ ОБРАБОТКА ОШИБОК
+# ==========================================================
+
+# class ErrorResetMiddleware(BaseMiddleware):
+#
+#     async def __call__(
+#         self,
+#         handler,
+#         event: TelegramObject,
+#         data: dict
+#     ):
+#         try:
+#             return await handler(event, data)
+#
+#         except Exception as error:
+#
+#             print("=" * 60)
+#             print("ОШИБКА БОТА")
+#             print(type(error).__name__)
+#             print(error)
+#             print("=" * 60)
+#
+#             user = getattr(event, "from_user", None)
+#
+#             if user:
+#
+#                 clear_session(user.id)
+#                 create_session(user.id)
+#
+#                 message = getattr(event, "message", None)
+#
+#                 if message:
+#
+#                     await message.answer(
+#                         "⚠️ Произошёл сбой в работе бота.\n\n"
+#                         "Поиск был сброшен. Попробуйте ещё раз.",
+#                         reply_markup=main_menu
+#                     )
+#
+#                 elif hasattr(event, "message") and event.message:
+#
+#                     await event.message.answer(
+#                         "⚠️ Произошёл сбой в работе бота.\n\n"
+#                         "Поиск был сброшен. Попробуйте ещё раз.",
+#                         reply_markup=main_menu
+#                     )
+#
+#             return None
+#
+
+# ==========================================================
+# ЗАПУСК БОТА
+# ==========================================================
+
+async def main():
+
+    # Диагностика фотоиска видна в консоли, без включения подробных логов библиотек.
+    photo_logger = logging.getLogger("services.photo_index")
+    photo_logger.setLevel(logging.INFO)
+    photo_logger.propagate = False
+    if not photo_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        photo_logger.addHandler(handler)
+
+    bot = Bot(BOT_TOKEN)
+
+    dp = Dispatcher()
+    photo_search = PhotoSearch.from_config(get_catalog)
+    dp["photo_search"] = photo_search
+    publisher = ChannelPublisher(
+        PublicationSheets(DOC_SHEETS_URL, GOOGLE_SERVICE_ACCOUNT_FILE, PUBLICATION_DATA_SHEET),
+        PublicationStore(PUBLICATION_DB_PATH), ADMIN_IDS, PUBLICATION_BATCH_SIZE,
+    )
+    dp["channel_publisher"] = publisher
+    creator = ProductCreation(
+        ProductSheets(DOC_SHEETS_URL, GOOGLE_SERVICE_ACCOUNT_FILE),
+        DropboxStorage(DROPBOX_APP_KEY, DROPBOX_APP_SECRET, DROPBOX_REFRESH_TOKEN, DROPBOX_ACCESS_TOKEN),
+        ProductDrafts(PRODUCT_DRAFTS_DB_PATH),
+        refresh=reload_catalog_async,
+    )
+    dp["product_creator"] = creator
+    dp["media_addition"] = MediaAddition(
+        creator.sheets, creator.storage, MediaDrafts(PRODUCT_DRAFTS_DB_PATH), lock=creator.lock,
+    )
+    dp["product_editor"] = ProductEditing(
+        creator.sheets, ProductEditDrafts(PRODUCT_DRAFTS_DB_PATH), lock=creator.lock,
+    )
+
+    # Подключаем глобальный обработчик ошибок
+    # dp.update.middleware(ErrorResetMiddleware())
+
+    # Порядок подключения важен
+    dp.include_router(edit_product_router)
+    dp.include_router(add_media_router)
+    dp.include_router(add_product_router)
+    dp.include_router(publications_router)
+    dp.include_router(start_router)
+    dp.include_router(menu_router)
+    dp.include_router(photo_search_router)
+    dp.include_router(dialog_router)
+
+    async with bot:
+        retry_delay = 5
+        while True:
+            try:
+                # Проверяем и кэшируем данные бота для запуска polling.
+                await bot.me()
+                await bot.delete_webhook(drop_pending_updates=False)
+                break
+            except TelegramNetworkError:
+                print(
+                    "Нет соединения с api.telegram.org:443. "
+                    "Проверьте интернет, VPN/прокси и брандмауэр. "
+                    f"Повтор через {retry_delay} сек."
+                )
+                await asyncio.sleep(retry_delay)
+                retry_delay = min(retry_delay * 2, 60)
+
+        # Автообновление каталога
+        # TODO: Настроить webhook Google Sheets: устанавливаемые триггеры Apps Script
+        # для редактирования ячеек и изменения структуры отправляют POST на публичный
+        # HTTPS-обработчик в процессе бота; проверять секрет и вызывать reload_catalog_async().
+        # После записи через API обновлять каталог напрямую, периодический опрос оставить резервным.
+        await reload_catalog_async()
+        add_catalog_listener(photo_search.request_sync)
+        photo_search.start()
+        catalog_task = asyncio.create_task(catalog_refresh_loop(150))
+        notifications_task = asyncio.create_task(publisher.retry_notifications(bot))
+        try:
+            print("Подключение к Telegram установлено. Запускаем polling.")
+            await dp.start_polling(bot, close_bot_session=False)
+        finally:
+            remove_catalog_listener(photo_search.request_sync)
+            await photo_search.close()
+            notifications_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await notifications_task
+            catalog_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await catalog_task
+            await asyncio.to_thread(publisher.sheets.close)
+            await asyncio.to_thread(creator.sheets.close)
+            await asyncio.to_thread(creator.storage.close)
+
+
+# ==========================================================
+# ТОЧКА ВХОДА
+
+# ==========================================================
+
+print("=" * 50)
+print("МИЦ МЕБЕЛЬ BOT")
+print("PID:", os.getpid())
+print("=" * 50)
+
+if __name__ == "__main__":
+    asyncio.run(main())

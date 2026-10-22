@@ -1,0 +1,151 @@
+"""/edit_product ID → изменённые поля → «Готово»."""
+from aiogram import F, Router
+from aiogram.filters import Command, CommandObject, Filter
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+
+from config import is_admin
+from services.product_editing import ProductEditing
+from services.product_errors import STAGE, log_product_error
+from services.product_parser import EDIT_FIELDS, format_product_edit
+from services.publication_media import split_text
+
+router = Router(name="edit_product")
+
+
+def allowed(message):
+    return message.from_user and is_admin(message.from_user.id) and message.chat.type == "private"
+
+
+def keyboard(draft):
+    prefix = f"edt:{draft['token']}:{draft['revision']}:"
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Готово", callback_data=prefix + "save"),
+        InlineKeyboardButton(text="Отмена", callback_data=prefix + "cancel"),
+    ]])
+
+
+async def show(message, draft):
+    if draft["stage"] == "complete":
+        text = f"✅ Изменения товара ID {draft['identifier']} сохранены."
+        if not draft.get("cache_refreshed"):
+            text += "\nКаталог обновится при следующем автоматическом обновлении."
+    elif draft["stage"] == "cancelled":
+        text = "Редактирование отменено."
+        if draft.get("write_changes"):
+            text = ("Черновик редактирования отменён. "
+                    f"Проверьте текущие значения товара командой /edit_product {draft['identifier']}.")
+    elif draft["stage"] == "saving":
+        text = (f"Запись правок ID {draft['identifier']} не завершена. "
+                "Нажмите «Готово», чтобы проверить результат и продолжить сохранение.")
+    elif draft["changes"]:
+        changes = ProductEditing.preview(draft)
+        text = f"Приняты изменения товара ID {draft['identifier']}:\n\n" + "\n".join(
+            f"{field}: {draft['product'].get(field, '') or '(пусто)'} → {changes[field] if changes[field] != '' else '(очистить)'}"
+            for field in EDIT_FIELDS if field in changes)
+        text += "\n\nМожно прислать дополнительные правки или нажать «Готово»."
+    else:
+        text = f"Товар ID {draft['identifier']}:\n\n" + format_product_edit(draft["product"])
+        text += ("\n\nПришлите только изменяемые поля: «Поле: значение». "
+                 "Отсутствующее поле сохраняется, пустое очищается (например «Цвет:»). "
+                 "Категория обязательна, подкатегорию можно очистить. "
+                 "«Описание» оставьте последним полем сообщения. "
+                 "Цены сохраняются как указаны, без наценки. Затем нажмите «Готово».")
+    parts = split_text(text)
+    for index, part in enumerate(parts):
+        await message.answer(part, parse_mode=None, reply_markup=(
+            keyboard(draft) if index == len(parts) - 1 and draft["stage"] not in ("complete", "cancelled") else None))
+
+
+async def report_error(message, service, error, owner):
+    log_product_error(error)
+    await message.answer(service.reason(error), parse_mode=None)
+    draft = service.store.get(owner)
+    if draft and draft["stage"] not in ("complete", "cancelled"):
+        await message.answer("Черновик правок сохранён.", reply_markup=keyboard(draft))
+
+
+@router.message(Command("edit_product"))
+async def begin(message: Message, command: CommandObject, product_editor: ProductEditing,
+                product_creator=None, media_addition=None):
+    if not allowed(message):
+        await message.answer("Менять параметры товара может только администратор в личном чате с ботом.")
+        return
+    owner = message.from_user.id
+    STAGE.set("open_product_edit")
+    async with product_editor.lock:
+        try:
+            with product_editor.store.exclusive():
+                for service in (product_creator, media_addition):
+                    if service is not None:
+                        draft = service.store.get(owner)
+                        if draft and draft["stage"] not in ("complete", "cancelled"):
+                            raise ValueError("Сначала завершите добавление товара или медиа либо отправьте /cancel.")
+                identifier = (command.args or "").strip()
+                if len(identifier.split()) > 1 or len(identifier) > 100:
+                    raise ValueError("Укажите один ID товара: /edit_product 125")
+                draft = await product_editor.begin(owner, message.chat.id, identifier)
+                await show(message, draft)
+        except Exception as error:
+            await report_error(message, product_editor, error, owner)
+
+
+class ActiveEdit(Filter):
+    async def __call__(self, message: Message, product_editor: ProductEditing):
+        if not allowed(message):
+            return False
+        draft = product_editor.store.get(message.from_user.id)
+        return bool(draft and draft["chat"] == message.chat.id and draft["stage"] not in ("complete", "cancelled"))
+
+
+async def act(message, service, owner, draft, action):
+    STAGE.set("save_product_edit" if action == "save" else "cancel_product_edit")
+    if action == "save":
+        await message.answer("Сохраняю изменения…")
+        draft = await service.save(owner, draft)
+    elif action == "cancel":
+        draft = await service.cancel(owner, draft)
+    else:
+        raise ValueError("Неизвестное действие")
+    await show(message, draft)
+
+
+@router.message(ActiveEdit())
+async def collect(message: Message, product_editor: ProductEditing):
+    owner = message.from_user.id
+    async with product_editor.lock:
+        try:
+            with product_editor.store.exclusive():
+                draft = product_editor.current(owner)
+                text = (message.text or "").strip().casefold()
+                if text.startswith("/"):
+                    text = text.split("@", 1)[0]
+                if text in ("готово", "/done"):
+                    await act(message, product_editor, owner, draft, "save")
+                elif text in ("отмена", "/cancel"):
+                    await act(message, product_editor, owner, draft, "cancel")
+                elif text.startswith("/"):
+                    await message.answer("Сначала завершите редактирование товара или отправьте /cancel.")
+                else:
+                    STAGE.set("collect_product_edit")
+                    draft = product_editor.collect(owner, message)
+                    await show(message, draft)
+        except Exception as error:
+            await report_error(message, product_editor, error, owner)
+
+
+@router.callback_query(F.data.startswith("edt:"))
+async def callback(callback: CallbackQuery, product_editor: ProductEditing):
+    owner = callback.from_user.id
+    if (not is_admin(owner) or not callback.message or callback.message.chat.type != "private"
+            or callback.message.chat.id != owner):
+        await callback.answer("Доступно только администратору в личном чате", show_alert=True)
+        return
+    await callback.answer()
+    async with product_editor.lock:
+        try:
+            with product_editor.store.exclusive():
+                _, token, revision, action = callback.data.split(":")
+                draft = product_editor.current(owner, token, int(revision))
+                await act(callback.message, product_editor, owner, draft, action)
+        except Exception as error:
+            await report_error(callback.message, product_editor, error, owner)

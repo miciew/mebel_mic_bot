@@ -1,0 +1,12 @@
+.env
+mebel-mic-d3b26ff11c0b.json
+data/publications.db*
+data/product_drafts.db*
+data/photo_search.db*
+data/models/
+__pycache__/
+*.pyc
+.venv/
+venv/
+tokens.json
+logs/product_errors.log

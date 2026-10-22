@@ -1,0 +1,10 @@
+aiogram==3.13.1
+python-dotenv==1.0.1
+pandas==2.2.3
+openai==1.52.2
+groq>=0.1.0
+google-auth[requests]>=2.38,<3
+Pillow>=11,<13
+numpy>=2,<3
+torch==2.14.1
+transformers==4.57.6

@@ -1,0 +1,1398 @@
+test_admin_collect_resume_and_cancel (test_add_product.AddProductRoutingTests.test_admin_collect_resume_and_cancel) ... Executing <Task finished name='Task-1' coro=<AddProductRoutingTests.asyncSetUp() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_add_product.py:439> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.446 seconds
+ok
+test_forged_button_and_double_save (test_add_product.AddProductRoutingTests.test_forged_button_and_double_save) ... Executing <Task finished name='Task-6' coro=<AddProductRoutingTests.asyncSetUp() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_add_product.py:439> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.435 seconds
+Executing <Task finished name='Task-7' coro=<AddProductRoutingTests.test_forged_button_and_double_save() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_add_product.py:484> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.105 seconds
+ok
+test_non_admin_and_group_cannot_start (test_add_product.AddProductRoutingTests.test_non_admin_and_group_cannot_start) ... Executing <Task finished name='Task-11' coro=<AddProductRoutingTests.asyncSetUp() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_add_product.py:439> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.428 seconds
+ok
+test_details_send_mixed_album_in_original_order (test_add_product.BuyerVideoTests.test_details_send_mixed_album_in_original_order) ... 📸 ФОТО ДЛЯ ПОДРОБНОСТЕЙ: ['https://test/a.png', 'https://test/b.mp4']
+ok
+test_first_media_can_be_video (test_add_product.BuyerVideoTests.test_first_media_can_be_video) ... 📸 ФОТО ТОВАРА: ['https://test/one.mp4?raw=1']
+ok
+test_cancel_after_uncertain_write_reports_existing_product (test_add_product.CreationJourneys.test_cancel_after_uncertain_write_reports_existing_product) ... ok
+test_cancel_after_unknown_write_does_not_claim_cancelled (test_add_product.CreationJourneys.test_cancel_after_unknown_write_does_not_claim_cancelled) ... Executing <Task finished name='Task-32' coro=<CreationJourneys.test_cancel_after_unknown_write_does_not_claim_cancelled() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_add_product.py:259> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.101 seconds
+ok
+test_cancelled_operation_history_preserved (test_add_product.CreationJourneys.test_cancelled_operation_history_preserved) ... ok
+test_double_message_and_ordered_album (test_add_product.CreationJourneys.test_double_message_and_ordered_album) ... ok
+test_duplicate_requires_explicit_override (test_add_product.CreationJourneys.test_duplicate_requires_explicit_override) ... Executing <Task finished name='Task-47' coro=<CreationJourneys.test_duplicate_requires_explicit_override() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_add_product.py:292> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.100 seconds
+ok
+test_duplicate_reservation_from_second_store_rejected (test_add_product.CreationJourneys.test_duplicate_reservation_from_second_store_rejected) ... ok
+test_edit_preserves_media_reset_clears_them (test_add_product.CreationJourneys.test_edit_preserves_media_reset_clears_them) ... ok
+test_full_flow_with_photo_and_video (test_add_product.CreationJourneys.test_full_flow_with_photo_and_video) ... ok
+test_invalid_second_file_prevents_all_uploads_and_reservation (test_add_product.CreationJourneys.test_invalid_second_file_prevents_all_uploads_and_reservation) ... ok
+test_lost_sheets_response_reconciles_without_second_write (test_add_product.CreationJourneys.test_lost_sheets_response_reconciles_without_second_write) ... Executing <Task finished name='Task-72' coro=<CreationJourneys.test_lost_sheets_response_reconciles_without_second_write() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_add_product.py:322> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.120 seconds
+ok
+test_missing_description_media_and_album_in_progress (test_add_product.CreationJourneys.test_missing_description_media_and_album_in_progress) ... ok
+test_missing_dropbox_config_leaves_review_and_no_reserved_id (test_add_product.CreationJourneys.test_missing_dropbox_config_leaves_review_and_no_reserved_id) ... ok
+test_new_duplicate_after_preview_requires_new_confirmation (test_add_product.CreationJourneys.test_new_duplicate_after_preview_requires_new_confirmation) ... ok
+test_no_save_on_ai_preview (test_add_product.CreationJourneys.test_no_save_on_ai_preview) ... ok
+test_restart_after_partial_upload_does_not_reupload_first (test_add_product.CreationJourneys.test_restart_after_partial_upload_does_not_reupload_first) ... ok
+test_single_and_mixed_video_publication (test_add_product.CreationJourneys.test_single_and_mixed_video_publication) ... ok
+test_stale_button_rejected (test_add_product.CreationJourneys.test_stale_button_rejected) ... ok
+test_conflict_with_other_content_never_overwrites (test_add_product.DropboxTests.test_conflict_with_other_content_never_overwrites) ... ok
+test_non_public_link_rejected (test_add_product.DropboxTests.test_non_public_link_rejected) ... ok
+test_upload_conflict_recovers_same_content_and_public_link (test_add_product.DropboxTests.test_upload_conflict_recovers_same_content_and_public_link) ... ok
+test_ai_failure_or_malformed (test_add_product.ProductValidationTests.test_ai_failure_or_malformed) ... ok
+test_ai_markdown_and_original_description (test_add_product.ProductValidationTests.test_ai_markdown_and_original_description) ... ok
+test_compound_dimensions_and_partial_axes (test_add_product.ProductValidationTests.test_compound_dimensions_and_partial_axes) ... ok
+test_content_not_filename_defines_media (test_add_product.ProductValidationTests.test_content_not_filename_defines_media) ... ok
+test_distinct_variants_are_not_duplicates (test_add_product.ProductValidationTests.test_distinct_variants_are_not_duplicates) ... ok
+test_duplicate_normalization_and_hidden_records (test_add_product.ProductValidationTests.test_duplicate_normalization_and_hidden_records) ... ok
+test_missing_properties_are_possible_not_exact_duplicate (test_add_product.ProductValidationTests.test_missing_properties_are_possible_not_exact_duplicate) ... ok
+test_no_protected_or_unknown_fields (test_add_product.ProductValidationTests.test_no_protected_or_unknown_fields) ... ok
+test_path_fallback_sanitization_and_sequence (test_add_product.ProductValidationTests.test_path_fallback_sanitization_and_sequence) ... ok
+test_required_fields_and_bad_prices (test_add_product.ProductValidationTests.test_required_fields_and_bad_prices) ... ok
+test_concurrent_manual_edit_prevents_overwrite (test_add_product.SheetsCreationTests.test_concurrent_manual_edit_prevents_overwrite) ... ok
+test_duplicate_and_formula_ids_not_used (test_add_product.SheetsCreationTests.test_duplicate_and_formula_ids_not_used) ... ok
+test_first_truly_free_prepared_id (test_add_product.SheetsCreationTests.test_first_truly_free_prepared_id) ... ok
+test_forbidden_write_fields_rejected (test_add_product.SheetsCreationTests.test_forbidden_write_fields_rejected) ... ok
+test_formula_product_cell_and_unheaded_data_are_not_free (test_add_product.SheetsCreationTests.test_formula_product_cell_and_unheaded_data_are_not_free) ... ok
+test_moved_row_found_again_by_id (test_add_product.SheetsCreationTests.test_moved_row_found_again_by_id) ... ok
+test_no_free_ids_never_appends (test_add_product.SheetsCreationTests.test_no_free_ids_never_appends) ... ok
+test_precise_write_preserves_id_and_statuses (test_add_product.SheetsCreationTests.test_precise_write_preserves_id_and_statuses) ... ok
+test_aliases_work_when_catalog_unavailable (test_catalog_colors.CatalogColorTests.test_aliases_work_when_catalog_unavailable) ... ok
+test_catalog_refresh_is_visible_without_dictionary_changes (test_catalog_colors.CatalogColorTests.test_catalog_refresh_is_visible_without_dictionary_changes) ... ok
+test_longest_color_and_full_combination_take_priority (test_catalog_colors.CatalogColorTests.test_longest_color_and_full_combination_take_priority) ... ok
+test_new_catalog_color_is_used_by_parser (test_catalog_colors.CatalogColorTests.test_new_catalog_color_is_used_by_parser) ... ok
+test_no_matching_inside_words (test_catalog_colors.CatalogColorTests.test_no_matching_inside_words) ... ok
+test_changed_catalog_invalidates_search_but_identical_does_not (test_catalog_refresh.CatalogRefreshTests.test_changed_catalog_invalidates_search_but_identical_does_not) ... ok
+test_second_sheet_failure_preserves_both_snapshots_and_cache (test_catalog_refresh.CatalogRefreshTests.test_second_sheet_failure_preserves_both_snapshots_and_cache) ... ok
+test_slow_load_does_not_block_loop_or_install_after_timeout (test_catalog_refresh.CatalogRefreshTests.test_slow_load_does_not_block_loop_or_install_after_timeout) ... ok
+test_delivery_default_and_explicit_value (test_catalog_refresh.CurrentProductTests.test_delivery_default_and_explicit_value) ... ok
+test_hidden_product_is_unavailable (test_catalog_refresh.CurrentProductTests.test_hidden_product_is_unavailable) ... ok
+test_old_card_uses_current_price (test_catalog_refresh.CurrentProductTests.test_old_card_uses_current_price) ... ok
+test_removed_product_does_not_fall_back_to_index (test_catalog_refresh.CurrentProductTests.test_removed_product_does_not_fall_back_to_index) ... ok
+test_corner_meters_includes_both_boundaries_without_rotation (test_corner_dimensions.CornerDimensionTests.test_corner_meters_includes_both_boundaries_without_rotation) ... ok
+test_decimal_commas_and_reordered_named_axes (test_corner_dimensions.CornerDimensionTests.test_decimal_commas_and_reordered_named_axes) ... ok
+test_dimensions_alone_do_not_imply_corner_subcategory (test_corner_dimensions.CornerDimensionTests.test_dimensions_alone_do_not_imply_corner_subcategory) ... ok
+test_original_query_respects_explicit_centimeters (test_corner_dimensions.CornerDimensionTests.test_original_query_respects_explicit_centimeters) ... ok
+test_description_is_available_in_details (test_customer_behavior_audit.CustomerCardAudit.test_description_is_available_in_details) ... ok
+test_dimensions_do_not_duplicate_unit (test_customer_behavior_audit.CustomerCardAudit.test_dimensions_do_not_duplicate_unit) ... ok
+test_factory_legacy_column_is_displayed (test_customer_behavior_audit.CustomerCardAudit.test_factory_legacy_column_is_displayed) ... ok
+test_html_special_characters_are_escaped (test_customer_behavior_audit.CustomerCardAudit.test_html_special_characters_are_escaped) ... ok
+test_long_product_id_fits_callback_limit (test_customer_behavior_audit.CustomerCardAudit.test_long_product_id_fits_callback_limit) ... ok
+test_non_finite_price_does_not_crash (test_customer_behavior_audit.CustomerCardAudit.test_non_finite_price_does_not_crash) ... ok
+test_out_of_stock_is_explicit (test_customer_behavior_audit.CustomerCardAudit.test_out_of_stock_is_explicit) ... ok
+test_russian_price_formats (test_customer_behavior_audit.CustomerCardAudit.test_russian_price_formats) ... ok
+test_back_after_results_returns_last_question (test_customer_behavior_audit.CustomerJourneys.test_back_after_results_returns_last_question) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+ok
+test_back_from_budget_has_visible_navigation (test_customer_behavior_audit.CustomerJourneys.test_back_from_budget_has_visible_navigation) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_back_typed_from_budget (test_customer_behavior_audit.CustomerJourneys.test_back_typed_from_budget) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+ok
+test_budget_comma (test_customer_behavior_audit.CustomerJourneys.test_budget_comma) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_currency (test_customer_behavior_audit.CustomerJourneys.test_budget_currency) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_cyrillic_k (test_customer_behavior_audit.CustomerJourneys.test_budget_cyrillic_k) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_decimal_thousands (test_customer_behavior_audit.CustomerJourneys.test_budget_decimal_thousands) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60500.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_digits (test_customer_behavior_audit.CustomerJourneys.test_budget_digits) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_dot (test_customer_behavior_audit.CustomerJourneys.test_budget_dot) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_latin_k (test_customer_behavior_audit.CustomerJourneys.test_budget_latin_k) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_narrow_nbsp (test_customer_behavior_audit.CustomerJourneys.test_budget_narrow_nbsp) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_nbsp (test_customer_behavior_audit.CustomerJourneys.test_budget_nbsp) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_not_more (test_customer_behavior_audit.CustomerJourneys.test_budget_not_more) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_spaces (test_customer_behavior_audit.CustomerJourneys.test_budget_spaces) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_thousands (test_customer_behavior_audit.CustomerJourneys.test_budget_thousands) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_tys (test_customer_behavior_audit.CustomerJourneys.test_budget_tys) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_tys_dot (test_customer_behavior_audit.CustomerJourneys.test_budget_tys_dot) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_budget_upper_bound (test_customer_behavior_audit.CustomerJourneys.test_budget_upper_bound) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_callback_without_session_shows_alert (test_customer_behavior_audit.CustomerJourneys.test_callback_without_session_shows_alert) ... ok
+test_change_category_after_results_clears_old_filters (test_customer_behavior_audit.CustomerJourneys.test_change_category_after_results_clears_old_filters) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'шкаф', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': 50000, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🟡 QUERY ПОСЛЕ PARSER: {'category': 'шкаф', 'max_price': 50000}
+🔎 get_next_question: {'category': 'шкаф', 'max_price': 50000}
+📋 Категория: шкаф, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Белый']
+🎯 Кнопки: ['Белый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Белый']}
+ok
+test_change_category_mid_question (test_customer_behavior_audit.CustomerJourneys.test_change_category_mid_question) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'шкаф', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': 50000, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🟡 QUERY ПОСЛЕ PARSER: {'category': 'шкаф', 'max_price': 50000}
+🔎 get_next_question: {'category': 'шкаф', 'max_price': 50000}
+📋 Категория: шкаф, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Белый']
+🎯 Кнопки: ['Белый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Белый']}
+ok
+test_changed_price_pagination_shows_current_price (test_customer_behavior_audit.CustomerJourneys.test_changed_price_pagination_shows_current_price) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+📸 ФОТО ТОВАРА: []
+ok
+test_deleted_product_details_show_alert (test_customer_behavior_audit.CustomerJourneys.test_deleted_product_details_show_alert) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+Executing <Task finished name='Task-238' coro=<CustomerJourneys.test_deleted_product_details_show_alert() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_customer_behavior_audit.py:320> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.184 seconds
+ok
+test_deleted_product_pagination_does_not_show_old_card (test_customer_behavior_audit.CustomerJourneys.test_deleted_product_pagination_does_not_show_old_card) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+ok
+test_double_budget_answer_does_not_become_color (test_customer_behavior_audit.CustomerJourneys.test_double_budget_answer_does_not_become_color) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_empty_catalog_search_menu_has_explanation (test_customer_behavior_audit.CustomerJourneys.test_empty_catalog_search_menu_has_explanation) ... ok
+test_empty_questions_free_text_fallback (test_customer_behavior_audit.CustomerJourneys.test_empty_questions_free_text_fallback) ... 🔎 get_next_question: {}
+⚠️ Таблица вопросов пустая
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': 60000, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🟡 QUERY ПОСЛЕ PARSER: {'category': 'диван', 'max_price': 60000}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000}
+⚠️ Таблица вопросов пустая
+params (filter_products): {'category': 'диван', 'max_price': 60000}
+📸 ФОТО ТОВАРА: []
+ok
+test_first_message_without_start_gets_response (test_customer_behavior_audit.CustomerJourneys.test_first_message_without_start_gets_response) ... 🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': 60000, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🟡 QUERY ПОСЛЕ PARSER: {'category': 'диван', 'max_price': 60000}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_free_text_with_dimensions_filters_products (test_customer_behavior_audit.CustomerJourneys.test_free_text_with_dimensions_filters_products) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': 60000, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0, 'max_length_cm': 210.0}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000, 'max_length_cm': 210.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000, 'max_length_cm': 210.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000, 'max_length_cm': 210.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+ok
+test_happy_path_parameter_search (test_customer_behavior_audit.CustomerJourneys.test_happy_path_parameter_search) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+ok
+test_impossible_dimensions_can_be_retried (test_customer_behavior_audit.CustomerJourneys.test_impossible_dimensions_can_be_retried) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': 60000, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0, 'max_length_cm': 100.0}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': 60000, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0, 'max_length_cm': 210.0}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000, 'max_length_cm': 210.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_invalid_budget_empty (test_customer_behavior_audit.CustomerJourneys.test_invalid_budget_empty) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_invalid_budget_infinity (test_customer_behavior_audit.CustomerJourneys.test_invalid_budget_infinity) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_invalid_budget_nan (test_customer_behavior_audit.CustomerJourneys.test_invalid_budget_nan) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_invalid_budget_negative (test_customer_behavior_audit.CustomerJourneys.test_invalid_budget_negative) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_invalid_budget_overflow (test_customer_behavior_audit.CustomerJourneys.test_invalid_budget_overflow) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_invalid_budget_words (test_customer_behavior_audit.CustomerJourneys.test_invalid_budget_words) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_llm_minimum_budget_is_preserved (test_customer_behavior_audit.CustomerJourneys.test_llm_minimum_budget_is_preserved) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': 60000.0, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван', 'min_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_long_emoji_card_and_photo_are_delivered_in_chunks (test_customer_behavior_audit.CustomerJourneys.test_long_emoji_card_and_photo_are_delivered_in_chunks) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: ['https://example.invalid/photo.jpg']
+📸 ФОТО ДЛЯ ПОДРОБНОСТЕЙ: ['https://example.invalid/photo.jpg']
+ok
+test_long_id_details_and_buy_use_original_product (test_customer_behavior_audit.CustomerJourneys.test_long_id_details_and_buy_use_original_product) ... 📸 ФОТО ТОВАРА: []
+📸 ФОТО ДЛЯ ПОДРОБНОСТЕЙ: []
+ok
+test_long_product_details_are_deliverable (test_customer_behavior_audit.CustomerJourneys.test_long_product_details_are_deliverable) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие', 'Характеристики']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие', 'Характеристики']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+📸 ФОТО ДЛЯ ПОДРОБНОСТЕЙ: []
+ok
+test_main_menu_clears_state (test_customer_behavior_audit.CustomerJourneys.test_main_menu_clears_state) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+ok
+test_malformed_llm_json_does_not_crash (test_customer_behavior_audit.CustomerJourneys.test_malformed_llm_json_does_not_crash) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': None, 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+ok
+test_malformed_llm_shapes_are_ignored (test_customer_behavior_audit.CustomerJourneys.test_malformed_llm_shapes_are_ignored) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': None, 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': None, 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': None, 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': None, 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+ok
+test_name_search_missing_then_valid (test_customer_behavior_audit.CustomerJourneys.test_name_search_missing_then_valid) ... 📸 ФОТО ТОВАРА: []
+ok
+test_name_search_to_parameters (test_customer_behavior_audit.CustomerJourneys.test_name_search_to_parameters) ... 📸 ФОТО ТОВАРА: []
+🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+ok
+test_new_search_callback_clears_state (test_customer_behavior_audit.CustomerJourneys.test_new_search_callback_clears_state) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+ok
+test_no_results_retry_correct_budget (test_customer_behavior_audit.CustomerJourneys.test_no_results_retry_correct_budget) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_numeric_subcategory_button_is_still_accepted (test_customer_behavior_audit.CustomerJourneys.test_numeric_subcategory_button_is_still_accepted) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Подкатегория' осталось товаров: 2
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный']
+🎯 Кнопки: ['3', 'Угловой']
+➡️ Следующий вопрос: {'field': 'sub_category', 'text': 'Ваш бюджет?', 'buttons': ['3', 'Угловой']}
+🔎 get_next_question: {'category': 'диван', 'sub_category': '3'}
+📋 Категория: диван, подкатегория: 3, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_old_buy_and_return_do_not_access_new_results (test_customer_behavior_audit.CustomerJourneys.test_old_buy_and_return_do_not_access_new_results) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+📸 ФОТО ДЛЯ ПОДРОБНОСТЕЙ: []
+📸 ФОТО ТОВАРА: []
+Executing <Task finished name='Task-373' coro=<CustomerJourneys.test_old_buy_and_return_do_not_access_new_results() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_customer_behavior_audit.py:385> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.107 seconds
+ok
+test_old_color_button_keeps_budget (test_customer_behavior_audit.CustomerJourneys.test_old_color_button_keeps_budget) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+📸 ФОТО ТОВАРА: []
+ok
+test_old_pagination_does_not_navigate_new_search (test_customer_behavior_audit.CustomerJourneys.test_old_pagination_does_not_navigate_new_search) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+📸 ФОТО ТОВАРА: []
+ok
+test_page_counter_acknowledges_click (test_customer_behavior_audit.CustomerJourneys.test_page_counter_acknowledges_click) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+ok
+test_pagination_wraps (test_customer_behavior_audit.CustomerJourneys.test_pagination_wraps) ... 📸 ФОТО ТОВАРА: []
+📸 ФОТО ТОВАРА: []
+📸 ФОТО ТОВАРА: []
+📸 ФОТО ТОВАРА: []
+ok
+test_photo_failure_falls_back_to_text (test_customer_behavior_audit.CustomerJourneys.test_photo_failure_falls_back_to_text) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: ['https://example.invalid/photo.jpg']
+❌ Ошибка отправки фото: Telegram server says - Bad Request: failed to get HTTP URL content
+ok
+test_product_details_and_buy (test_customer_behavior_audit.CustomerJourneys.test_product_details_and_buy) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+📸 ФОТО ДЛЯ ПОДРОБНОСТЕЙ: []
+ok
+test_restart_recovers_after_catalog_returns (test_customer_behavior_audit.CustomerJourneys.test_restart_recovers_after_catalog_returns) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+ok
+test_restart_twice (test_customer_behavior_audit.CustomerJourneys.test_restart_twice) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+✅ Все вопросы пройдены
+params (filter_products): {'category': 'диван', 'max_price': 60000.0, 'color': 'Серый'}
+📸 ФОТО ТОВАРА: []
+🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+ok
+test_restart_without_session (test_customer_behavior_audit.CustomerJourneys.test_restart_without_session) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+ok
+test_retry_old_button_without_session_gets_response (test_customer_behavior_audit.CustomerJourneys.test_retry_old_button_without_session_gets_response) ... ok
+test_session_lost_then_answer_gets_recovery (test_customer_behavior_audit.CustomerJourneys.test_session_lost_then_answer_gets_recovery) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': None, 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🟡 QUERY ПОСЛЕ PARSER: {}
+🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+ok
+test_start_then_free_text_gets_response (test_customer_behavior_audit.CustomerJourneys.test_start_then_free_text_gets_response) ... 🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': 60000, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🟡 QUERY ПОСЛЕ PARSER: {'category': 'диван', 'max_price': 60000}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_two_users_are_isolated (test_customer_behavior_audit.CustomerJourneys.test_two_users_are_isolated) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+📸 ФОТО ТОВАРА: []
+ok
+test_unknown_command_does_not_become_color (test_customer_behavior_audit.CustomerJourneys.test_unknown_command_does_not_become_color) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+🔎 get_next_question: {'category': 'диван', 'max_price': 60000.0}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Цвет' осталось товаров: 1
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый']
+🎯 Кнопки: ['Серый']
+➡️ Следующий вопрос: {'field': 'color', 'text': 'Какой цвет?', 'buttons': ['Серый']}
+ok
+test_unrecognized_request_reaches_llm_fallback (test_customer_behavior_audit.CustomerJourneys.test_unrecognized_request_reaches_llm_fallback) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': None, 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+ok
+test_voice_gets_text_input_hint (test_customer_behavior_audit.CustomerJourneys.test_voice_gets_text_input_hint) ... 🔎 get_next_question: {}
+📋 Категория: , подкатегория: -, найдено вопросов: 3
+📊 Для вопроса 'Категория' осталось товаров: 3
+📊 Колонки: ['ID', 'Название', 'Категория', 'Подкатегория', 'Цвет', 'Материал', 'Цена', 'Размер', 'Фото', 'Наличие']
+🎨 Цвета: ['Серый', 'Красный', 'Белый']
+🎯 Кнопки: ['Диван', 'Шкаф']
+➡️ Следующий вопрос: {'field': 'category', 'text': 'Какую мебель ищете?', 'buttons': ['Диван', 'Шкаф']}
+🧠 РАСПОЗНАННЫЙ ЗАПРОС:
+{'category': 'диван', 'sub_category': None, 'color': None, 'material': None, 'style': None, 'room': None, 'max_price': None, 'min_price': None, 'width_cm': 0, 'depth_cm': 0, 'length_cm': 0, 'height_cm': 0}
+🔎 get_next_question: {'category': 'диван'}
+📋 Категория: диван, подкатегория: -, найдено вопросов: 3
+➡️ Следующий вопрос: {'field': 'max_price', 'text': 'Ваш бюджет?', 'buttons': []}
+ok
+test_conflict_in_width_question_retains_category (test_dimension_ranges.DimensionRangeDialogTests.test_conflict_in_width_question_retains_category) ... ok
+test_conflict_relabelled_as_width_retains_budget (test_dimension_ranges.DimensionRangeDialogTests.test_conflict_relabelled_as_width_retains_budget) ... 🟡 QUERY ПОСЛЕ PARSER: {'category': 'кухня', 'max_price': 60000, 'min_length_cm': 390.0, 'max_length_cm': 395.0, 'min_width_cm': 270.0, 'max_width_cm': 280.0}
+ok
+test_conflict_replaced_by_new_length (test_dimension_ranges.DimensionRangeDialogTests.test_conflict_replaced_by_new_length) ... 🟡 QUERY ПОСЛЕ PARSER: {'category': 'диван', 'max_price': 60000, 'min_length_cm': 250.0, 'max_length_cm': 280.0}
+ok
+test_pair_reaches_dialog_query (test_dimension_ranges.DimensionRangeDialogTests.test_pair_reaches_dialog_query) ... 🟡 QUERY ПОСЛЕ PARSER: {'category': 'кухня', 'min_length_cm': 390.0, 'max_length_cm': 395.0, 'min_width_cm': 270.0, 'max_width_cm': 280.0}
+ok
+test_complementary_bounds_and_identical_repetition (test_dimension_ranges.DimensionRangeTests.test_complementary_bounds_and_identical_repetition) ... ok
+test_compound_replacement_keeps_other_axis (test_dimension_ranges.DimensionRangeTests.test_compound_replacement_keeps_other_axis) ... ok
+test_conflicting_ranges_do_not_overwrite_first (test_dimension_ranges.DimensionRangeTests.test_conflicting_ranges_do_not_overwrite_first) ... ok
+test_conflicting_split_bounds_require_clarification (test_dimension_ranges.DimensionRangeTests.test_conflicting_split_bounds_require_clarification) ... ok
+test_explicit_centimeters_not_guessed_as_meters (test_dimension_ranges.DimensionRangeTests.test_explicit_centimeters_not_guessed_as_meters) ... ok
+test_explicit_names_override_order (test_dimension_ranges.DimensionRangeTests.test_explicit_names_override_order) ... ok
+test_invalid_clarification_does_not_change_original (test_dimension_ranges.DimensionRangeTests.test_invalid_clarification_does_not_change_original) ... ok
+test_price_range_not_assigned_to_width (test_dimension_ranges.DimensionRangeTests.test_price_range_not_assigned_to_width) ... ok
+test_repair_of_paired_range_preserves_neighbour_axis (test_dimension_ranges.DimensionRangeTests.test_repair_of_paired_range_preserves_neighbour_axis) ... ok
+test_single_range_keeps_question_context (test_dimension_ranges.DimensionRangeTests.test_single_range_keeps_question_context) ... ok
+test_three_unnamed_ranges_ask_for_names_and_keep_budget (test_dimension_ranges.DimensionRangeTests.test_three_unnamed_ranges_ask_for_names_and_keep_budget) ... ok
+test_two_ranges_are_length_and_width_even_when_answering_width (test_dimension_ranges.DimensionRangeTests.test_two_ranges_are_length_and_width_even_when_answering_width) ... ok
+test_compound_answer_always_means_length_then_width (test_dimensions.DimensionDialogTests.test_compound_answer_always_means_length_then_width) ... ok
+test_dimension_question_accepts_range (test_dimensions.DimensionDialogTests.test_dimension_question_accepts_range) ... ok
+test_initial_category_question_accepts_full_query (test_dimensions.DimensionDialogTests.test_initial_category_question_accepts_full_query) ... ok
+test_reversed_range_can_be_corrected (test_dimensions.DimensionDialogTests.test_reversed_range_can_be_corrected) ... 🟡 QUERY ПОСЛЕ PARSER: {'category': 'диван', 'max_price': 60000, 'min_width_cm': 180.0, 'max_width_cm': 220.0}
+ok
+test_unlabeled_range_defaults_to_length_without_question (test_dimensions.DimensionDialogTests.test_unlabeled_range_defaults_to_length_without_question) ... 🟡 QUERY ПОСЛЕ PARSER: {'category': 'диван', 'max_price': 60000, 'min_length_cm': 250.0, 'max_length_cm': 300.0}
+ok
+test_ambiguity_and_invalid_bounds (test_dimensions.DimensionTests.test_ambiguity_and_invalid_bounds) ... ok
+test_approved_examples_and_units (test_dimensions.DimensionTests.test_approved_examples_and_units) ... ok
+test_compound_order_and_explicit_units (test_dimensions.DimensionTests.test_compound_order_and_explicit_units) ... ok
+test_filters_include_boundaries_and_exclude_missing_sizes (test_dimensions.DimensionTests.test_filters_include_boundaries_and_exclude_missing_sizes) ... ok
+test_fractional_catalog_size_is_not_rounded_into_range (test_dimensions.DimensionTests.test_fractional_catalog_size_is_not_rounded_into_range) ... ok
+test_length_and_width_are_not_interchanged_in_catalog_filter (test_dimensions.DimensionTests.test_length_and_width_are_not_interchanged_in_catalog_filter) ... ok
+test_new_dimension_answer_replaces_old_bounds (test_dimensions.DimensionTests.test_new_dimension_answer_replaces_old_bounds) ... ok
+test_prices_remain_independent (test_dimensions.DimensionTests.test_prices_remain_independent) ... ok
+test_range_counts_as_answer_to_size_question (test_dimensions.DimensionTests.test_range_counts_as_answer_to_size_question) ... ok
+test_single_and_compound_sizes_are_preserved (test_dimensions.DimensionTests.test_single_and_compound_sizes_are_preserved) ... ok
+test_summary_and_cache_include_ranges (test_dimensions.DimensionTests.test_summary_and_cache_include_ranges) ... ok
+test_entry_resets_filters_and_bypasses_parser (test_name_search.NameSearchDialogTests.test_entry_resets_filters_and_bypasses_parser) ... ok
+test_exit_to_normal_search_and_start (test_name_search.NameSearchDialogTests.test_exit_to_normal_search_and_start) ... ok
+test_category_and_subcategory (test_name_search.NameSearchTests.test_category_and_subcategory) ... ok
+test_empty_and_missing_catalog (test_name_search.NameSearchTests.test_empty_and_missing_catalog) ... ok
+test_exact_first_and_partial_words (test_name_search.NameSearchTests.test_exact_first_and_partial_words) ... ok
+test_factory_filter (test_name_search.NameSearchTests.test_factory_filter) ... ok
+test_arbitrary_text_does_not_become_an_answer_while_blocked (test_no_results_dialog.NoResultsDialogTests.test_arbitrary_text_does_not_become_an_answer_while_blocked) ... ok
+test_color_buttons_can_replace_color_after_results (test_no_results_dialog.NoResultsDialogTests.test_color_buttons_can_replace_color_after_results) ... ok
+test_empty_catalog_is_not_reported_as_no_matching_products (test_no_results_dialog.NoResultsDialogTests.test_empty_catalog_is_not_reported_as_no_matching_products) ... ok
+test_empty_first_query_stops_questions_and_has_exactly_two_buttons (test_no_results_dialog.NoResultsDialogTests.test_empty_first_query_stops_questions_and_has_exactly_two_buttons) ... 🟡 QUERY ПОСЛЕ PARSER: {'category': 'диван', 'max_price': 30000}
+ok
+test_invalid_answer_keeps_question_and_can_be_retried (test_no_results_dialog.NoResultsDialogTests.test_invalid_answer_keeps_question_and_can_be_retried) ... ok
+test_last_answer_with_no_remaining_questions_is_checked (test_no_results_dialog.NoResultsDialogTests.test_last_answer_with_no_remaining_questions_is_checked) ... ok
+test_repeated_color_with_no_results_can_be_retried (test_no_results_dialog.NoResultsDialogTests.test_repeated_color_with_no_results_can_be_retried) ... ok
+test_restart_clears_all_filters_and_results (test_no_results_dialog.NoResultsDialogTests.test_restart_clears_all_filters_and_results) ... ok
+test_restart_with_unavailable_catalog_responds (test_no_results_dialog.NoResultsDialogTests.test_restart_with_unavailable_catalog_responds) ... ok
+test_restart_without_first_question_prompts_for_query (test_no_results_dialog.NoResultsDialogTests.test_restart_without_first_question_prompts_for_query) ... ok
+test_restart_works_with_stale_keyboard_in_any_session (test_no_results_dialog.NoResultsDialogTests.test_restart_works_with_stale_keyboard_in_any_session) ... ok
+test_retry_restores_question_then_accepts_corrected_answer (test_no_results_dialog.NoResultsDialogTests.test_retry_restores_question_then_accepts_corrected_answer) ... ok
+test_price_ranges (test_price_parser.PriceParserTests.test_price_ranges) ... ok
+test_channel_references (test_publications.FormattingAndRoutingTests.test_channel_references) ... ok
+test_exact_template_and_optional_type (test_publications.FormattingAndRoutingTests.test_exact_template_and_optional_type) ... ok
+test_full_text_and_all_photos (test_publications.FormattingAndRoutingTests.test_full_text_and_all_photos) ... ok
+test_mark_by_current_id_after_sort (test_publications.FormattingAndRoutingTests.test_mark_by_current_id_after_sort) ... ok
+test_multiple_categories_same_channel_and_duplicate_headers (test_publications.FormattingAndRoutingTests.test_multiple_categories_same_channel_and_duplicate_headers) ... ok
+test_no_show_filter_and_ids_as_strings (test_publications.FormattingAndRoutingTests.test_no_show_filter_and_ids_as_strings) ... ok
+test_photo_validation (test_publications.FormattingAndRoutingTests.test_photo_validation) ... ok
+test_sheet_currency_format (test_publications.FormattingAndRoutingTests.test_sheet_currency_format) ... ok
+test_admin_failure_only_retries_notification (test_publications.PublisherTests.test_admin_failure_only_retries_notification) ... Уведомление администратору отложено: TimeoutError
+Уведомление администратору отложено: TimeoutError
+ok
+test_album_and_long_text_are_one_product (test_publications.PublisherTests.test_album_and_long_text_are_one_product) ... Executing <Task finished name='Task-578' coro=<PublisherTests.test_album_and_long_text_are_one_product() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_publications.py:245> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.105 seconds
+ok
+test_all_channels_permissions_checked_before_send (test_publications.PublisherTests.test_all_channels_permissions_checked_before_send) ... ok
+test_bad_photo_preflight_prevents_any_send (test_publications.PublisherTests.test_bad_photo_preflight_prevents_any_send) ... ok
+test_cancel_before_send (test_publications.PublisherTests.test_cancel_before_send) ... ok
+test_concurrent_command_rejected (test_publications.PublisherTests.test_concurrent_command_rejected) ... ok
+test_duplicate_id_prevents_send (test_publications.PublisherTests.test_duplicate_id_prevents_send) ... ok
+test_manual_absent_resolution_allows_retry (test_publications.PublisherTests.test_manual_absent_resolution_allows_retry) ... ok
+test_manual_resolution_records_existing_message_without_resend (test_publications.PublisherTests.test_manual_resolution_records_existing_message_without_resend) ... ok
+test_missing_photo_stops_batch_and_reports_id (test_publications.PublisherTests.test_missing_photo_stops_batch_and_reports_id) ... ok
+test_one_product_all_channels_hidden_item_and_admin_links (test_publications.PublisherTests.test_one_product_all_channels_hidden_item_and_admin_links) ... ok
+test_partial_delivery_resumes_only_failed_channel (test_publications.PublisherTests.test_partial_delivery_resumes_only_failed_channel) ... ok
+test_reflag_does_not_republish (test_publications.PublisherTests.test_reflag_does_not_republish) ... ok
+test_republish_all_channels_and_double_confirmation (test_publications.PublisherTests.test_republish_all_channels_and_double_confirmation) ... Executing <Task finished name='Task-638' coro=<PublisherTests.test_republish_all_channels_and_double_confirmation() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_publications.py:293> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.126 seconds
+ok
+test_republish_bad_photo_keeps_original_job (test_publications.PublisherTests.test_republish_bad_photo_keeps_original_job) ... ok
+test_republish_callbacks_require_admin (test_publications.PublisherTests.test_republish_callbacks_require_admin) ... ok
+test_republish_cancel_and_expiration (test_publications.PublisherTests.test_republish_cancel_and_expiration) ... ok
+test_republish_fresh_data_one_channel_and_preserve_history (test_publications.PublisherTests.test_republish_fresh_data_one_channel_and_preserve_history) ... Executing <Task finished name='Task-658' coro=<PublisherTests.test_republish_fresh_data_one_channel_and_preserve_history() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_publications.py:271> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.108 seconds
+ok
+test_republish_handler_automatic_channels_then_confirmation (test_publications.PublisherTests.test_republish_handler_automatic_channels_then_confirmation) ... Executing <Task finished name='Task-663' coro=<PublisherTests.test_republish_handler_automatic_channels_then_confirmation() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_publications.py:382> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.123 seconds
+ok
+test_republish_resume_after_restart_without_changing_sheet_flag (test_publications.PublisherTests.test_republish_resume_after_restart_without_changing_sheet_flag) ... Executing <Task finished name='Task-668' coro=<PublisherTests.test_republish_resume_after_restart_without_changing_sheet_flag() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_publications.py:303> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.124 seconds
+ok
+test_republish_stale_product_or_route_requires_new_preview (test_publications.PublisherTests.test_republish_stale_product_or_route_requires_new_preview) ... ok
+test_republish_unknown_result_preserves_history_and_blocks_new_repeat (test_publications.PublisherTests.test_republish_unknown_result_preserves_history_and_blocks_new_repeat) ... Executing <Task finished name='Task-678' coro=<PublisherTests.test_republish_unknown_result_preserves_history_and_blocks_new_repeat() done, defined at C:\Users\Mic\PycharmProjects\PythonProject\MebelMicBot\tests\test_publications.py:317> result=None created at C:\Users\Mic\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:101> took 0.136 seconds
+ok
+test_republish_without_history_or_with_forbidden_status (test_publications.PublisherTests.test_republish_without_history_or_with_forbidden_status) ... ok
+test_status_write_failure_only_retries_status (test_publications.PublisherTests.test_status_write_failure_only_retries_status) ... ok
+test_unauthorized_command (test_publications.PublisherTests.test_unauthorized_command) ... ok
+test_unknown_delivery_not_retried_after_restart (test_publications.PublisherTests.test_unknown_delivery_not_retried_after_restart) ... ok
+test_start_search_uses_sheet_question (test_sheet_questions.SearchMenuTests.test_start_search_uses_sheet_question) ... ok
+test_initial_question_text_and_buttons_come_from_sheet (test_sheet_questions.SheetQuestionTests.test_initial_question_text_and_buttons_come_from_sheet) ... ok
+test_no_hardcoded_question_when_sheet_empty (test_sheet_questions.SheetQuestionTests.test_no_hardcoded_question_when_sheet_empty) ... ok
+test_order_and_presence_depend_only_on_rows (test_sheet_questions.SheetQuestionTests.test_order_and_presence_depend_only_on_rows) ... ok
+test_chunks_preserve_escaped_text_bold_and_unicode (test_text_delivery.CardTextDeliveryTests.test_chunks_preserve_escaped_text_bold_and_unicode) ... ok
+test_short_message_is_unchanged (test_text_delivery.CardTextDeliveryTests.test_short_message_is_unchanged) ... ok
+
+----------------------------------------------------------------------
+Ran 224 tests in 38.802s
+
+OK

@@ -1,0 +1,107 @@
+"""Редактирование существующего товара: частичные правки и проверка конфликтов."""
+import asyncio
+import time
+
+from services.catalog import reload_catalog_async
+from services.product_creation import ProductCreation
+from services.product_edit import parse_product_patch, normalize_product_patch
+from services.product_errors import STAGE
+
+
+class ProductEditing:
+    reason = staticmethod(ProductCreation.reason)
+
+    def __init__(self, sheets, store, lock=None, refresh=reload_catalog_async):
+        self.sheets, self.store = sheets, store
+        self.lock = lock if lock is not None else asyncio.Lock()
+        self.refresh = refresh
+
+    @property
+    def catalog(self):
+        return f"{self.sheets.base}?gid={self.sheets.gid}"
+
+    def current(self, owner, token=None, revision=None):
+        draft = self.store.get(owner)
+        if not draft or draft["stage"] in ("complete", "cancelled"):
+            raise ValueError("Нет активного редактирования. Начните /edit_product ID.")
+        if token is not None and (draft["token"] != token or draft["revision"] != revision):
+            raise ValueError("Кнопка устарела. Откройте текущие правки командой /edit_product.")
+        if draft["catalog"] != self.catalog:
+            raise ValueError("Таблица изменилась после начала редактирования. Верните прежнюю настройку для завершения.")
+        return draft
+
+    async def begin(self, owner, chat, identifier):
+        draft = self.store.get(owner)
+        if draft and draft["stage"] not in ("complete", "cancelled"):
+            draft = self.current(owner)
+            if draft["chat"] != chat or identifier and identifier != draft["identifier"]:
+                raise ValueError(f"Сначала завершите правки ID {draft['identifier']} или отправьте /cancel.")
+            return draft
+        if not identifier:
+            raise ValueError("Укажите ID товара: /edit_product 125")
+        STAGE.set("read_product_for_edit")
+        product = (await asyncio.to_thread(self.sheets.existing_target, identifier))[1]["product"]
+        return self.store.create(owner, chat, identifier, self.catalog, product)
+
+    @staticmethod
+    def preview(draft):
+        return normalize_product_patch(draft["changes"], draft["product"])
+
+    def collect(self, owner, message):
+        draft = self.current(owner)
+        if draft["stage"] != "editing":
+            raise ValueError("Запись уже началась. Нажмите «Готово», чтобы проверить её результат.")
+        if message.message_id in draft["messages"]:
+            return draft
+        if not message.text or message.photo or message.video or message.document:
+            raise ValueError("Пришлите изменённые поля текстом: «Поле: значение».")
+        changes = parse_product_patch(message.text)
+        draft["changes"].update(changes)
+        draft["messages"].append(message.message_id)
+        draft["revision"] += 1
+        draft["updated_at"] = time.time()
+        self.store.put(owner, draft)
+        return draft
+
+    async def finish(self, owner, draft):
+        draft.update(stage="complete", completed_at=time.time())
+        self.store.put(owner, draft)
+        try:
+            draft["cache_refreshed"] = bool(await self.refresh())
+        except Exception:
+            draft["cache_refreshed"] = False
+        self.store.put(owner, draft)
+        return draft
+
+    async def save(self, owner, draft):
+        if draft["stage"] not in ("editing", "saving"):
+            raise ValueError("Редактирование уже завершено.")
+        if draft["catalog"] != self.catalog:
+            raise ValueError("Таблица изменилась после начала редактирования.")
+        if not draft["changes"]:
+            raise ValueError("Нет правок. Пришлите изменённые поля или отправьте /cancel.")
+        if draft["stage"] == "editing":
+            changes = self.preview(draft)
+            STAGE.set("validate_product_edit")
+            await asyncio.to_thread(self.sheets.edit_state, draft["identifier"], changes, draft["product"])
+            draft.update(stage="saving", write_changes=changes)
+            self.store.put(owner, draft)
+        STAGE.set("write_product_edit")
+        await asyncio.to_thread(self.sheets.update_product_fields, draft["identifier"],
+                               draft["write_changes"], draft["product"])
+        return await self.finish(owner, draft)
+
+    async def cancel(self, owner, draft):
+        if draft["stage"] == "saving":
+            STAGE.set("check_product_edit_result")
+            try:
+                _, _, pending = await asyncio.to_thread(self.sheets.edit_state, draft["identifier"],
+                                                       draft["write_changes"], draft["product"])
+            except ValueError:
+                # Конфликт не даёт права на перезапись. Отмена снимает только черновик.
+                pending = True
+            if not pending:
+                return await self.finish(owner, draft)
+        draft["stage"] = "cancelled"
+        self.store.put(owner, draft)
+        return draft
