@@ -1,0 +1,296 @@
+"""Общий поиск: составные условия, продолжение диалога и реальные маршруты aiogram."""
+import asyncio
+import re
+from unittest.mock import patch
+import unittest
+
+import pandas as pd
+
+import test_customer_behavior_audit as audit
+import test_photo_search as photos
+from keyboards.main_menu import SHOW_RESULTS, NEW_SEARCH, main_menu
+from config import ITEM_MENU_SEARCH
+from services import catalog, conversation
+from services.unified_search import parse_search_request, execute_search
+
+
+def kitchens():
+    return pd.DataFrame([
+        {"ID": "MIC00001", "Название": "Анна", "Категория": "Кухня", "Подкатегория": "Прямой", "Цвет": "Белый", "Цена": 70000, "Размер": "220x60x90", "Фото": ""},
+        {"ID": "MIC00002", "Название": "Анна", "Категория": "Кухня", "Подкатегория": "Прямой", "Цвет": "Серый", "Цена": 65000, "Размер": "240x60x90", "Фото": ""},
+        {"ID": "MIC00003", "Название": "Анна", "Категория": "Кухня", "Подкатегория": "Прямой", "Цвет": "Белый", "Цена": 90000, "Размер": "260x60x90", "Фото": ""},
+        {"ID": "MIC00004", "Название": "Другая", "Категория": "Кухня", "Подкатегория": "Прямой", "Цвет": "Белый", "Цена": 60000, "Размер": "220x60x90", "Фото": ""},
+    ])
+
+
+class UnifiedServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.products = kitchens()
+        self.patch = patch.object(catalog, "CATALOG_CACHE", self.products)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
+    def test_model_color_and_inclusive_size_range(self):
+        for text in ("кухня анна от 2 до  2.5 метров белая",
+                     "кухня Анна белая длиной от 2 до 2,5 метров"):
+            with self.subTest(text=text):
+                request = parse_search_request(self.products, text, allow_llm=False)
+                self.assertEqual(request.params["name"], "анна")
+                self.assertEqual(request.params["min_length_cm"], 200)
+                self.assertEqual(request.params["max_length_cm"], 250)
+                self.assertNotIn("min_price", request.params)
+                self.assertEqual([p["ID"] for p in execute_search(self.products, request.params).products], ["MIC00001"])
+
+    def test_model_color_price_all_must_match(self):
+        request = parse_search_request(self.products, "кухня Анна белая до 60000", allow_llm=False)
+        self.assertEqual(execute_search(self.products, request.params).products, [])
+
+    def test_unknown_model_is_not_silently_dropped(self):
+        request = parse_search_request(self.products, "кухня Несуществующая белая", allow_llm=False)
+        self.assertEqual(request.params["name"], "несуществующая")
+        self.assertEqual(execute_search(self.products, request.params).products, [])
+
+    def test_ids_keep_order_and_unknowns(self):
+        request = parse_search_request(self.products, "MIC00002, MIC99999, MIC00001", allow_llm=False)
+        result = execute_search(self.products, request.params)
+        self.assertEqual([p["ID"] for p in result.products], ["MIC00002", "MIC00001"])
+        self.assertEqual(result.missing, ["MIC99999"])
+
+    def test_bare_numbers_are_not_identifiers(self):
+        self.assertNotIn("ids", parse_search_request(self.products, "60000", allow_llm=False).params)
+
+    def test_model_with_number_is_not_mistaken_for_identifier(self):
+        self.products.loc[0, "Название"] = "Анна2"
+        request = parse_search_request(self.products, "Анна2", allow_llm=False)
+        self.assertEqual(request.params["name"], "анна2")
+        self.assertNotIn("ids", request.params)
+
+    def test_missing_column_cannot_satisfy_explicit_color(self):
+        result = execute_search(self.products.drop(columns="Цвет"), {"name": "анна", "color": "белый"})
+        self.assertEqual(result.products, [])
+
+    def test_category_named_model_needs_clarification(self):
+        self.products.loc[0, "Название"] = "Кухня"
+        for text in ("кухня", "белая кухня"):
+            with self.subTest(text=text):
+                request = parse_search_request(self.products, text, allow_llm=False)
+                self.assertTrue(request.ambiguous_name)
+
+    def test_catalog_color_and_conversational_words_are_not_model_names(self):
+        self.products.loc[0, "Цвет"] = "Дуб сонома"
+        request = parse_search_request(self.products, "лучше кухня дуб сонома до 80000", allow_llm=False)
+        self.assertNotIn("name", request.params)
+        self.assertEqual([p["ID"] for p in execute_search(self.products, request.params).products], ["MIC00001"])
+
+    def test_unknown_explicit_factory_does_not_get_ignored(self):
+        request = parse_search_request(self.products, "Анна фабрика Несуществующая", allow_llm=False)
+        self.assertEqual(request.params["factory"], "несуществующая")
+        self.assertEqual(execute_search(self.products, request.params).products, [])
+        self.assertEqual(execute_search(self.products, {"name": "нет", "factory": "нет"}).products, [])
+
+    def test_model_mechanism_and_price_are_combined(self):
+        self.products["Механизм"] = ["Еврокнижка", "Дельфин", "Еврокнижка", "Еврокнижка"]
+        request = parse_search_request(self.products, "Анна с механизмом еврокнижка до 80000", allow_llm=False)
+        self.assertEqual(request.params["mechanism"], "Еврокнижка")
+        self.assertEqual([p["ID"] for p in execute_search(self.products, request.params).products], ["MIC00001"])
+
+
+class UnifiedJourneys(unittest.IsolatedAsyncioTestCase):
+    setUpClass = audit.CustomerJourneys.__dict__["setUpClass"]
+    tearDownClass = audit.CustomerJourneys.__dict__["tearDownClass"]
+    setUp = audit.CustomerJourneys.setUp
+    asyncTearDown = audit.CustomerJourneys.asyncTearDown
+    transport = audit.CustomerJourneys.transport
+    send = audit.CustomerJourneys.send
+    click = audit.CustomerJourneys.click
+    replies = audit.CustomerJourneys.replies
+
+    async def test_search_intro_quotes_start_on_new_lines_in_markdown_v2(self):
+        for entry in (ITEM_MENU_SEARCH, "product:new_search"):
+            with self.subTest(entry=entry):
+                self.calls.clear()
+                if entry == "product:new_search":
+                    await self.click(entry)
+                else:
+                    await self.send(entry)
+                reply = self.replies()[-1]
+                self.assertEqual(reply.parse_mode, "MarkdownV2")
+                markers = list(re.finditer(r"(?<!\\)>", reply.text))
+                self.assertTrue(markers, "Примеры должны оставаться цитатами")
+                for marker in markers:
+                    self.assertTrue(marker.start() == 0 or reply.text[marker.start() - 1] == "\n",
+                                    f"Маркер цитаты внутри строки: {reply.text!r}")
+                self.assertIn("\n>диван", reply.text)
+
+    async def test_mixed_model_search_and_refinements(self):
+        catalog.CATALOG_CACHE = kitchens()
+        await self.send(ITEM_MENU_SEARCH)
+        await self.send("кухня Анна белая длиной от 2 до 2,5 метров")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00001"])
+        await self.send("до 80000")
+        await self.send("лучше серая")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00002"])
+        query = conversation.get_session(1)["query"]
+        self.assertEqual(query["name"], "анна")
+        self.assertEqual(query["max_price"], 80000)
+        self.assertEqual(query["min_length_cm"], 200)
+
+    async def test_model_and_ids_do_not_require_mode_buttons(self):
+        await self.send("Адмирал")
+        self.assertEqual(conversation.get_search_results(1)[0]["ID"], "sofa-grey")
+        await self.send("wardrobe, sofa-grey")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["wardrobe", "sofa-grey"])
+        self.assertNotIn("name", conversation.get_session(1)["query"])
+
+    async def test_parameter_wizard_can_show_current_candidates(self):
+        await self.send(ITEM_MENU_SEARCH)
+        await self.send("диван")
+        self.assertEqual(conversation.get_current_question(1), "max_price")
+        await self.send(SHOW_RESULTS)
+        self.assertEqual(len(conversation.get_search_results(1)), 2)
+        await self.send("до 60000")
+        await self.send(SHOW_RESULTS)
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["sofa-grey"])
+
+    async def test_new_model_and_new_search_clear_old_constraints(self):
+        await self.send("белый шкаф Береза до 50000")
+        await self.send("Адмирал")
+        self.assertNotIn("max_price", conversation.get_session(1)["query"])
+        self.assertNotIn("color", conversation.get_session(1)["query"])
+        await self.send(NEW_SEARCH)
+        self.assertEqual(conversation.get_session(1)["query"], {})
+
+    async def test_unknown_model_does_not_reuse_previous_model(self):
+        catalog.CATALOG_CACHE = kitchens()
+        await self.send("кухня Анна белая")
+        await self.send("кухня Несуществующая белая")
+        self.assertEqual(conversation.get_search_results(1), [])
+        self.assertEqual(conversation.get_session(1)["query"]["name"], "несуществующая")
+
+    async def test_same_name_in_multiple_categories_asks_before_showing(self):
+        self.products.loc[2, "Название"] = "Адмирал"
+        await self.send("Адмирал")
+        self.assertEqual(conversation.get_current_question(1), "category")
+        await self.send("шкаф")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["wardrobe"])
+
+    async def test_category_model_collision_can_be_resolved(self):
+        self.products.loc[2, "Название"] = "Диван"
+        await self.send("диван")
+        self.assertIn("категория", self.replies()[-1].text)
+        await self.send("Искать модель: диван")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["wardrobe"])
+
+    async def test_corner_model_with_one_side_asks_for_second_side(self):
+        catalog.CATALOG_CACHE = kitchens().iloc[:1].copy()
+        catalog.CATALOG_CACHE.loc[0, "Подкатегория"] = "Угловой"
+        catalog.CATALOG_CACHE.loc[0, "Размер"] = "250x150"
+        await self.send("угловая кухня Анна длина до 260 см")
+        self.assertEqual(conversation.get_current_question(1), "width_cm")
+        await self.send("до 160 см")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00001"])
+        self.assertEqual(conversation.get_session(1)["query"]["max_length_cm"], 260)
+
+    async def test_currency_shorthand_and_invalid_scientific_number_are_not_ids(self):
+        await self.send(ITEM_MENU_SEARCH)
+        await self.send("диван")
+        await self.send("60к")
+        self.assertEqual(conversation.get_session(1)["query"]["max_price"], 60000)
+        await self.send(NEW_SEARCH)
+        await self.send("диван")
+        await self.send("1e309")
+        self.assertEqual(conversation.get_current_question(1), "max_price")
+        self.assertNotIn("ids", conversation.get_session(1)["query"])
+
+    async def test_model_at_start_keeps_dimension_clarification_positions(self):
+        catalog.CATALOG_CACHE = kitchens()
+        await self.send("Анна длина от 3 до 2 метров белая")
+        await self.send("длина от 2 до 2,5 метров")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00001"])
+
+    def test_main_menu_has_only_one_search_entry(self):
+        labels = [button.text for row in main_menu.keyboard for button in row]
+        self.assertIn(ITEM_MENU_SEARCH, labels)
+        self.assertFalse(any("по названию" in label or "по ID" in label or "по фото" in label for label in labels))
+
+
+class UnifiedPhotoJourneys(unittest.IsolatedAsyncioTestCase):
+    setUpClass = photos.PhotoJourneys.__dict__["setUpClass"]
+    tearDownClass = photos.PhotoJourneys.__dict__["tearDownClass"]
+    setUp = photos.PhotoJourneys.setUp
+    asyncTearDown = photos.PhotoJourneys.asyncTearDown
+    transport = photos.PhotoJourneys.transport
+    send = photos.PhotoJourneys.send
+    send_photo = photos.PhotoJourneys.send_photo
+    texts = photos.PhotoJourneys.texts
+
+    async def test_photo_without_mode_and_caption_constraints(self):
+        catalog.CATALOG_CACHE = kitchens()
+        self.service.search.return_value = kitchens().to_dict("records")
+        await self.send_photo(caption="белая кухня до 80000")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00001", "MIC00004"])
+        params = self.service.search.call_args.kwargs["params"]
+        self.assertEqual(params["max_price"], 80000)
+        await self.send("до 65000")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00004"])
+
+    async def test_text_query_invalidates_running_photo(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def search(data):
+            entered.set()
+            await release.wait()
+            return self.products.to_dict("records")
+        self.service.search.side_effect = search
+        task = asyncio.create_task(self.send_photo())
+        await entered.wait()
+        await self.send("MIC99999")
+        release.set()
+        await task
+        self.assertEqual(conversation.get_search_results(1), [])
+        self.assertEqual(conversation.get_session(1)["query"]["ids"], ["MIC99999"])
+
+    async def test_caption_with_model_keeps_photo_and_all_filters(self):
+        catalog.CATALOG_CACHE = kitchens()
+        self.service.search.return_value = kitchens().to_dict("records")
+        await self.send_photo(caption="кухня Анна белая длиной от 2 до 2,5 метров")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00001"])
+        self.assertTrue(conversation.get_session(1)["query"]["photo"])
+
+    async def test_ambiguous_caption_size_retains_photo_after_answer(self):
+        catalog.CATALOG_CACHE = kitchens()
+        self.service.search.return_value = kitchens().to_dict("records")
+        await self.send_photo(caption="кухня Анна длина от 3 до 2 метров белая")
+        self.service.search.assert_not_awaited()
+        await self.send("длина от 2 до 2,5 метров")
+        self.assertTrue(conversation.get_session(1)["query"]["photo"])
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00001"])
+
+    async def test_refinement_during_photo_search_ignores_old_result(self):
+        catalog.CATALOG_CACHE = kitchens()
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def search(data, **kwargs):
+            if not kwargs:
+                entered.set()
+                await release.wait()
+            return kitchens().to_dict("records")
+        self.service.search.side_effect = search
+        task = asyncio.create_task(self.send_photo())
+        await entered.wait()
+        await self.send("белая кухня до 65000")
+        release.set()
+        await task
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00004"])
+
+
+class UnifiedPhotoServiceTests(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp = photos.PhotoServiceTests.asyncSetUp
+    asyncTearDown = photos.PhotoServiceTests.asyncTearDown
+
+    async def test_filters_apply_before_relative_similarity_cutoff(self):
+        self.data = pd.DataFrame([
+            photos.product("A", Цвет="Черный", Цена=100000),
+            photos.product("B", Цвет="Белый", Цена=50000),
+        ])
+        self.index.replace([photos.record("A", vector=(1, 0)), photos.record("B", vector=(0.8, 0.6))], 123)
+        found = await self.service.search(b"image", params={"color": "белый", "max_price": 60000})
+        self.assertEqual([p["ID"] for p in found], ["B"])
