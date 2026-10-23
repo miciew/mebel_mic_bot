@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import type { CatalogParams, FilterOptions } from "@/types/api";
+import type { CatalogParams } from "@/types/api";
 import { DimensionFilters } from "./DimensionFilters";
+import { FilterSelect } from "./FilterSelect";
 import { buildCatalogQuery, parseCatalogSearchParams } from "./query";
 import { useFilterOptions } from "./useFilterOptions";
 import { Icon } from "@/components/ui/Icon";
@@ -67,27 +68,14 @@ export function FilterPanel({
             {label}
             <Icon name="chevron" />
           </summary>
-          <label className="field">
-            <span className="sr-only">{label}</span>
-            <select
+          <div className="field">
+            <FilterSelect
               name={key}
+              label={label}
               defaultValue={filters[key] ?? ""}
-              aria-label={label}
-            >
-              <option value="">Все варианты</option>
-              {filters[key] &&
-                !(
-                  options?.[facet] as FilterOptions[typeof facet] | undefined
-                )?.some((item) => item.value === filters[key]) && (
-                  <option value={filters[key]}>{filters[key]}</option>
-                )}
-              {options?.[facet].map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.value} · {item.count}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={options?.[facet]}
+            />
+          </div>
         </details>
       ))}
       <fieldset className="price-fieldset">

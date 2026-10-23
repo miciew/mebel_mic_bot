@@ -27,7 +27,8 @@ test("category and dimensions stay in URL and filter on the backend", async ({
   const form = page.locator(".desktop-filters form");
   await form
     .getByRole("combobox", { name: "Категория", exact: true })
-    .selectOption("Шкаф");
+    .click();
+  await form.getByRole("option", { name: /^Шкаф \d+ шт$/ }).click();
   await form.locator(".dimension-details summary").click();
   await form.getByLabel("Ширина от").fill("120");
   await form.getByLabel("Ширина до").fill("180");
@@ -40,6 +41,27 @@ test("category and dimensions stay in URL and filter on the backend", async ({
   await page.reload();
   await expect(page.locator(".product-card")).toHaveCount(1);
 });
+
+for (const width of [1440, 390]) {
+  test(`filter counts align on the right at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/catalog");
+    if (width < 800) await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+    const form = page.locator(width < 800 ? ".filter-drawer form" : ".desktop-filters form");
+    await form.getByRole("combobox", { name: "Категория", exact: true }).click();
+    const counts = form.locator("[role=listbox] .filter-select-count");
+    await expect(counts).toHaveCount(4);
+    const edges = await counts.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right));
+    expect(Math.max(...edges) - Math.min(...edges)).toBeLessThan(1);
+    for (const count of await counts.allTextContents()) expect(count).toMatch(/^\d+ шт$/);
+    await page.screenshot({ path: test.info().outputPath(`filter-${width}.png`) });
+    await form.getByRole("option", { name: /^Шкаф \d+ шт$/ }).click();
+    await form.getByRole("button", { name: /Показать товары/ }).click();
+    await expect(page).toHaveURL(/category=/);
+    await expect(page.getByRole("link", { name: "Берёза", exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
 
 test("expired cursor automatically reloads once", async ({ page }) => {
   let calls = 0;
