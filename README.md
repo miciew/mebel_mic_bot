@@ -1,5 +1,10 @@
 # Миц Мебель — Telegram-бот
 
+HTTP API для будущего сайта запускается отдельным процессом и использует текущие сервисы бота.
+Установка: `python -m pip install -r requirements-api.txt` в подготовленном окружении бота.
+Запуск: `python -m uvicorn api.app:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log`.
+Маршруты, бесконечный скролл через курсор, CORS и ограничения описаны в [docs/api.md](docs/api.md).
+
 1. python -m venv venv
 2. pip install -r requirements.txt
 3. переименуйте .env.example в .env
