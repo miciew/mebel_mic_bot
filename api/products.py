@@ -1,13 +1,12 @@
 """Full catalog feed: filtering belongs to the shared services, cursors to HTTP."""
 from typing import Annotated
-import hashlib
 
 from fastapi import APIRouter, Query, Request, Response
 
 from services.id_search import search_by_id
 from services.search import sort_products
 
-from api.catalog import public_rows, select_catalog
+from api.catalog import public_catalog_revision, public_rows, select_catalog
 from api.cursors import digest
 from api.errors import ApiError
 from api.schemas import Product, ProductFeed, ProductsQuery, Sort
@@ -42,21 +41,19 @@ def products(request: Request, response: Response, query: Annotated[ProductsQuer
     if query.sort == Sort.name_asc and not policy.allows("Название"):
         raise ApiError(422, "FIELD_NOT_PUBLIC", "Сортировка по закрытой характеристике недоступна")
     selected = ordered(select_catalog(frame, query, policy), query.sort)
-    items = [policy.product(product) for product in selected.to_dict("records")]
-    # No internal sheet values are embedded in the token, even in base64 form.
-    revision = hashlib.sha256(public_rows(frame).astype(str).to_csv(index=True).encode()).hexdigest()
-    snapshot = digest({"revision": revision, "items": [item.model_dump() for item in items],
-                       "private": sorted(policy.private)})
+    total = len(selected)
+    snapshot = public_catalog_revision(frame, policy)
     scope = digest(query.model_dump(mode="json", exclude={"cursor"}))
     cursors = request.app.state.cursors
     offset = cursors.decode(query.cursor, snapshot, scope) if query.cursor else 0
-    if offset > len(items):
+    if offset > total:
         raise ApiError(422, "INVALID_CURSOR", "Некорректный курсор")
-    batch = items[offset:offset + query.limit]
-    end = offset + len(batch)
-    has_more = end < len(items)
-    response.headers["X-Result-Count"] = str(len(batch))
-    return ProductFeed(items=batch, total=len(items), has_more=has_more,
+    batch = selected.iloc[offset:offset + query.limit]
+    items = [policy.product(product) for product in batch.to_dict("records")]
+    end = offset + len(items)
+    has_more = end < total
+    response.headers["X-Result-Count"] = str(len(items))
+    return ProductFeed(items=items, total=total, has_more=has_more,
                        next_cursor=cursors.encode(end, snapshot, scope) if has_more else None)
 
 

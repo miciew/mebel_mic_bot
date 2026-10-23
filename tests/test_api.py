@@ -1,6 +1,8 @@
 """HTTP journeys with in-memory Sheets data and no external API requests."""
 from contextlib import ExitStack
+import base64
 import copy
+import json
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +14,7 @@ from api.catalog import public_rows
 from api.errors import ApiError
 from api.schemas import Health
 from api.settings import Settings
+from api.serializers import PublicPolicy
 from services import catalog, conversation
 from services.card_settings import CardSettings
 
@@ -134,6 +137,99 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result, ["00125", "MIC00002", "MIC00003", "MIC00004"])
         self.assertIsNone(cursor)
         self.assertFalse(response.json()["has_more"])
+
+    def test_scroll_serializes_only_the_returned_portion(self):
+        rendered = []
+        original = PublicPolicy.product
+        def render(policy, row):
+            rendered.append(row["ID"])
+            return original(policy, row)
+        with patch.object(PublicPolicy, "product", new=render):
+            first = self.get("/api/products", limit=1)
+            self.assertEqual(self.ids(first), ["00125"])
+            self.assertEqual(rendered, ["00125"])
+            self.assertEqual(first.json()["total"], 4)
+            rendered.clear()
+            following = self.get("/api/products", limit=1, cursor=first.json()["next_cursor"])
+            self.assertEqual(self.ids(following), ["MIC00002"])
+            self.assertEqual(rendered, ["MIC00002"])
+            self.assertTrue(following.json()["has_more"])
+            rendered.clear()
+            invalid = self.get("/api/products", limit=1, cursor="invalid")
+            self.assertEqual(invalid.status_code, 422)
+            self.assertEqual(rendered, [])
+
+    def test_internal_fields_do_not_expire_cursor(self):
+        for column, value in (("Опт цена", 55555), ("Публиковать в канал", "private-status-fixture"),
+                              ("Внутренняя заметка", "private-note-fixture")):
+            with self.subTest(column=column):
+                cursor = self.get("/api/products", limit=1).json()["next_cursor"]
+                self.frame.loc[0, column] = value
+                response = self.get("/api/products", limit=1, cursor=cursor)
+                self.assertEqual(self.ids(response), ["MIC00002"])
+                self.assertEqual(response.json()["total"], 4)
+
+    def test_private_card_field_and_irrelevant_admin_settings_do_not_expire_cursor(self):
+        self.frame["Описание"] = "private-description-fixture"
+        with patch("services.card_settings._settings", CardSettings((), (), ("Описание",))):
+            cursor = self.get("/api/products", limit=1).json()["next_cursor"]
+            self.frame.loc[0, "Описание"] = "changed-private-description-fixture"
+            self.assertEqual(self.ids(self.get("/api/products", limit=1, cursor=cursor)), ["MIC00002"])
+            with patch("services.card_settings._settings", CardSettings((), (), ("Описание", "Неизвестное внутреннее поле"))):
+                self.assertEqual(self.ids(self.get("/api/products", limit=1, cursor=cursor)), ["MIC00002"])
+
+    def test_public_card_visibility_and_order_changes_expire_cursor(self):
+        for column, value in (("Название", "Новая модель"), ("Фото", "https://example.test/new.jpg"),
+                              ("Показывать", "Нет"), ("Приоритет", 99), ("Хит продаж", "Нет")):
+            with self.subTest(column=column):
+                self.runtime.data = self.frame.copy()
+                cursor = self.get("/api/products", limit=1).json()["next_cursor"]
+                self.runtime.data.loc[0, column] = value
+                response = self.get("/api/products", limit=1, cursor=cursor)
+                self.assertEqual(response.status_code, 409, response.text)
+                self.assertEqual(response.json()["error"]["code"], "CURSOR_EXPIRED")
+
+    def test_public_change_outside_current_filter_still_expires_catalog_cursor(self):
+        cursor = self.get("/api/products", limit=1, category="Кухня").json()["next_cursor"]
+        self.frame.loc[2, "Название"] = "Другой диван"
+        response = self.get("/api/products", limit=1, category="Кухня", cursor=cursor)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "CURSOR_EXPIRED")
+
+    def test_private_price_still_expires_cursor_when_default_order_changes(self):
+        with patch("services.card_settings._settings", CardSettings((), (), ("Цена", "Приоритет"))):
+            cursor = self.get("/api/products", limit=1).json()["next_cursor"]
+            self.frame.loc[1, "Цена"] = 1
+            response = self.get("/api/products", limit=1, cursor=cursor)
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json()["error"]["code"], "CURSOR_EXPIRED")
+
+    def test_active_filter_fallback_changes_expire_cursor(self):
+        self.runtime.data = self.frame.drop(columns="Цвет").assign(search_color="белый")
+        cursor = self.get("/api/products", limit=1, color="белый").json()["next_cursor"]
+        self.runtime.data.loc[0, "search_color"] = "красный"
+        response = self.get("/api/products", limit=1, color="белый", cursor=cursor)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "CURSOR_EXPIRED")
+
+    def test_cursor_response_logs_and_errors_exclude_private_values(self):
+        markers = ("wholesale-private-fixture", "publication-private-fixture", "admin-private-fixture")
+        self.frame["Опт цена"] = markers[0]
+        self.frame["Публиковать в канал"] = markers[1]
+        self.frame["Описание"] = markers[2]
+        with patch("services.card_settings._settings", CardSettings((), (), ("Описание",))):
+            with self.assertLogs("mebel.api", level="INFO") as logged:
+                first = self.get("/api/products", limit=1)
+                cursor = first.json()["next_cursor"]
+                raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+                payload = raw[32:].decode()
+                self.frame.loc[0, "Цена"] = 999999
+                expired = self.get("/api/products", limit=1, cursor=cursor)
+            self.assertEqual(expired.status_code, 409)
+            self.assertEqual(set(json.loads(payload)), {"v", "offset", "snapshot", "scope"})
+            inspected = first.text + expired.text + payload + " ".join(logged.output)
+            for value in (*markers, "Опт цена", "Публиковать в канал"):
+                self.assertNotIn(value, inspected)
 
     def test_changed_catalog_requires_scroll_restart(self):
         cursor = self.get("/api/products", limit=1).json()["next_cursor"]

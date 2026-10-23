@@ -9,8 +9,9 @@ from services.unified_search import candidate_catalog, visible_catalog
 from services.name_search import normalize_name
 
 from api.errors import ApiError
+from api.cursors import digest
 from api.schemas import Health
-from api.serializers import PublicPolicy, is_true, text
+from api.serializers import ARRAY_FIELDS, TEXT_FIELDS, PublicPolicy, is_true, text
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,32 @@ def public_rows(frame):
     if "ID" not in frame:
         return frame.iloc[:0]
     return frame.loc[frame["ID"].map(text).ne("")].copy()
+
+
+def public_catalog_revision(frame, policy: PublicPolicy):
+    """Hash only inputs to public cards, available filters and catalog ordering.
+
+    No Product models are built here. Hidden rows, DataFrame index labels,
+    arbitrary sheet columns and irrelevant admin settings are not revision inputs.
+    """
+    policy.check_identity()
+    card_columns = set(TEXT_FIELDS.values()) | set(ARRAY_FIELDS.values()) | {
+        "ID", "Цена", "Цвет", "Фото", "Механизм", "Хит продаж",
+    }
+    public_columns = {column for column in card_columns if policy.allows(column)}
+    # Default ordering still uses price and priority even when not displayed.
+    dependencies = public_columns | {"Цена", "Приоритет"}
+    for column, fallback in (("Цвет", "search_color"), ("Материал", "search_material"),
+                             ("Подкатегория", "search_subcategory")):
+        if column in public_columns and column not in frame.columns:
+            dependencies.add(fallback)
+    columns = sorted(dependencies.intersection(frame.columns))
+    # Visibility is represented by membership/order of rows, not raw show flags.
+    projection = public_rows(frame).loc[:, columns]
+    # A stable missing-value representation also avoids non-finite JSON numbers.
+    cells = projection.astype(object).where(projection.notna(), "").astype(str)
+    return digest({"version": 2, "public_columns": sorted(public_columns),
+                   "columns": columns, "rows": cells.to_numpy().tolist()})
 
 
 class CatalogRuntime:

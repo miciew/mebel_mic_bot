@@ -7,6 +7,7 @@ import pandas as pd
 from pydantic import ValidationError
 
 from api.errors import ApiError
+from api.catalog import public_catalog_revision
 from api.schemas import Product
 from api.serializers import PublicPolicy
 from services.card_settings import CardSettings
@@ -74,3 +75,98 @@ class SerializerTests(unittest.TestCase):
             with self.assertRaises(ApiError) as error:
                 PublicPolicy().product({"ID": "x"})
         self.assertEqual(error.exception.code, "PUBLIC_SCHEMA_UNAVAILABLE")
+
+
+class PublicRevisionTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = patch("services.card_settings._settings", None)
+        self.settings.start()
+        self.addCleanup(self.settings.stop)
+        self.frame = pd.DataFrame([
+            {"ID": "001", "Название": "Анна", "Цена": 100, "Цвет": "Белый",
+             "Приоритет": 1, "Показывать": "Да", "Описание": "Описание"},
+            {"ID": "002", "Название": "Другая", "Цена": float("nan"), "Цвет": None,
+             "Приоритет": 2, "Показывать": "Да", "Описание": ""},
+            {"ID": "hidden", "Название": "Скрытая", "Цена": 1000, "Цвет": "Серый",
+             "Приоритет": 0, "Показывать": "Нет", "Описание": "Скрыто"},
+        ])
+
+    def revision(self, frame=None):
+        return public_catalog_revision(self.frame if frame is None else frame, PublicPolicy())
+
+    def test_deterministic_hash_ignores_column_and_dict_order_and_index_labels(self):
+        expected = self.revision()
+        shuffled = self.frame.loc[:, list(reversed(self.frame.columns))].copy()
+        shuffled.index = [10, 50, 90]
+        self.assertEqual(self.revision(shuffled), expected)
+        self.assertEqual(self.revision(pd.DataFrame(shuffled.to_dict("records"))), expected)
+        self.assertEqual(len(expected), 64)
+        int(expected, 16)
+
+    def test_nan_and_other_missing_values_are_stable_without_product_serialization(self):
+        expected = self.revision()
+        self.frame.loc[1, "Цена"] = float("nan")
+        self.frame.loc[1, "Цвет"] = pd.NA
+        with patch("api.serializers.Product", side_effect=AssertionError("Revision must not build Product")):
+            self.assertEqual(self.revision(), expected)
+            self.assertEqual(self.revision(), expected)
+
+    def test_irrelevant_private_values_are_not_even_stringified(self):
+        class Unreadable:
+            def __str__(self):
+                raise AssertionError("Private value reached revision")
+        for column in ("Опт цена", "Публиковать в канал", "Неизвестная колонка", "Описание"):
+            self.frame[column] = Unreadable()
+        with patch("services.card_settings._settings", CardSettings((), (), ("Описание",))):
+            expected = self.revision()
+            for column in ("Опт цена", "Публиковать в канал", "Неизвестная колонка", "Описание"):
+                self.frame[column] = Unreadable()
+            self.assertEqual(self.revision(), expected)
+
+    def test_closed_card_field_does_not_change_revision_but_policy_change_does(self):
+        expected = self.revision()
+        with patch("services.card_settings._settings", CardSettings((), (), ("Описание",))):
+            hidden = self.revision()
+            self.assertNotEqual(hidden, expected)
+            self.frame.loc[0, "Описание"] = "Другое закрытое описание"
+            self.assertEqual(self.revision(), hidden)
+
+    def test_hidden_rows_and_equivalent_visibility_flags_are_not_hashed(self):
+        expected = self.revision()
+        self.frame.loc[2, "Название"] = "Другая скрытая модель"
+        self.frame.loc[2, "Цена"] = 99
+        self.frame.loc[0, "Показывать"] = " Да "
+        self.assertEqual(self.revision(), expected)
+        self.frame.loc[2, "Показывать"] = "Да"
+        self.assertNotEqual(self.revision(), expected)
+
+    def test_price_and_priority_remain_dependencies_when_closed(self):
+        with patch("services.card_settings._settings", CardSettings((), (), ("Цена", "Приоритет"))):
+            expected = self.revision()
+            self.frame.loc[0, "Цена"] = 200
+            self.assertNotEqual(self.revision(), expected)
+            expected = self.revision()
+            self.frame.loc[0, "Приоритет"] = 3
+            self.assertNotEqual(self.revision(), expected)
+
+    def test_only_active_and_public_fallback_columns_are_hashed(self):
+        for column, fallback in (("Цвет", "search_color"), ("Материал", "search_material"),
+                                 ("Подкатегория", "search_subcategory")):
+            with self.subTest(column=column):
+                frame = self.frame.copy()
+                frame[column] = "Основное значение"
+                frame[fallback] = "Резервное значение"
+                expected = self.revision(frame)
+                frame[fallback] = "Другое резервное значение"
+                self.assertEqual(self.revision(frame), expected)
+                frame = frame.drop(columns=column)
+                expected = self.revision(frame)
+                frame[fallback] = "Изменение действующего фильтра"
+                self.assertNotEqual(self.revision(frame), expected)
+                with patch("services.card_settings._settings", CardSettings((), (), (column,))):
+                    expected = self.revision(frame)
+                    frame[fallback] = "Закрытое резервное значение"
+                    self.assertEqual(self.revision(frame), expected)
+
+    def test_input_row_order_is_preserved_as_a_stable_sort_dependency(self):
+        self.assertNotEqual(self.revision(), self.revision(self.frame.iloc[[1, 0, 2]]))
