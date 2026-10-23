@@ -15,7 +15,9 @@ export function SiteHeader({
   address?: string;
   hours?: string;
 }) {
-  const phone = managerUrl ? new URL(managerUrl).pathname.slice(1) : "";
+  const phone = managerUrl
+    ? new URL(managerUrl).pathname.replace(/\D/g, "")
+    : "";
   return (
     <header className="site-header">
       <div className="container header-top">
@@ -46,7 +48,7 @@ export function SiteHeader({
               <Icon name="phone" />
               <span>
                 +{phone}
-                <small>Связаться с менеджером</small>
+                <small>Написать менеджеру</small>
               </span>
             </a>
           )}

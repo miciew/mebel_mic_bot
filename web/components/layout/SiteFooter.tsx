@@ -4,16 +4,27 @@ import { Brand } from "./Brand";
 import { Icon } from "@/components/ui/Icon";
 export function SiteFooter({
   managerUrl,
+  telegramUrl,
+  instagramUrl,
   address,
   hours,
   categories = [],
 }: {
   managerUrl?: string;
+  telegramUrl?: string;
+  instagramUrl?: string;
   address: string;
   hours: string;
   categories?: FilterValue[];
 }) {
-  const phone = managerUrl ? new URL(managerUrl).pathname.slice(1) : "";
+  const phone = managerUrl
+    ? new URL(managerUrl).pathname.replace(/\D/g, "")
+    : "";
+  const socialLinks = [
+    { href: managerUrl, label: "WhatsApp", icon: "whatsapp" },
+    { href: telegramUrl, label: "Telegram-бот", icon: "telegram" },
+    { href: instagramUrl, label: "Instagram", icon: "instagram" },
+  ] as const;
   return (
     <footer className="site-footer">
       <div className="container footer-grid">
@@ -47,15 +58,30 @@ export function SiteFooter({
         <div className="footer-contacts">
           <h2>Связь</h2>
           {managerUrl && (
-            <a href={managerUrl} target="_blank" rel="noopener noreferrer">
+            <a href={`tel:+${phone}`} aria-label={`Позвонить менеджеру: +${phone}`}>
               <Icon name="phone" />+{phone}
             </a>
           )}
-          {managerUrl && (
-            <a href={managerUrl} target="_blank" rel="noopener noreferrer">
-              Написать менеджеру
-              <Icon name="chat" />
-            </a>
+          {socialLinks.some((link) => link.href) && (
+            <div className="footer-social">
+              <h3>Мы в соцсетях</h3>
+              <nav aria-label="Социальные сети">
+                {socialLinks.map(({ href, label, icon }) =>
+                  href ? (
+                    <a
+                      key={icon}
+                      href={href}
+                      aria-label={label}
+                      title={label}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Icon name={icon} />
+                    </a>
+                  ) : null,
+                )}
+              </nav>
+            </div>
           )}
           {address && <p>{address}</p>}
           {hours && <p>{hours}</p>}

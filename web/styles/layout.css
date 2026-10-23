@@ -231,6 +231,32 @@
   width: 18px;
   height: 18px;
 }
+.footer-social h3 {
+  margin: 16px 0 8px;
+  font-size: max(14px, calc(10 * var(--u)));
+}
+.footer-social nav {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+}
+.footer-social a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--text-muted);
+  border-radius: 10px;
+  background: var(--brown);
+}
+.footer-social a:hover {
+  background: var(--brown-hover);
+}
+.footer-social svg {
+  width: 24px;
+  height: 24px;
+}
 .footer-bottom {
   padding-block: calc(4 * var(--u)) calc(8 * var(--u));
   display: flex;

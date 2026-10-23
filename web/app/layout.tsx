@@ -38,6 +38,8 @@ export default async function RootLayout({
           <SiteFooter
             categories={categories}
             managerUrl={config.managerUrl}
+            telegramUrl={config.telegramUrl}
+            instagramUrl={config.instagramUrl}
             address={config.address}
             hours={config.hours}
           />
