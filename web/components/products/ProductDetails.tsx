@@ -10,13 +10,11 @@ export function ProductDetails({
   product: Product;
   managerUrl?: string;
 }) {
-  const primary = [
+  const details = [
     ["Размеры", product.size],
     ["Цвета", product.colors.join(", ")],
     ["Материалы", product.materials.join(", ")],
     ["Механизм", product.mechanism],
-  ].filter(([, value]) => value);
-  const details = [
     ["Категория", product.category],
     ["Подкатегория", product.subcategory],
     ["Производитель", product.manufacturer],
@@ -41,15 +39,24 @@ export function ProductDetails({
             {product.availability}
           </span>
         )}
-        {!!primary.length && (
-          <dl className="specifications primary-specifications">
-            {primary.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+        {!!details.length && (
+          <section className="product-specifications">
+            <h2>Характеристики</h2>
+            <dl className="specifications">
+              {details.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+        {product.description && (
+          <section className="product-about">
+            <h2>Описание</h2>
+            <p>{product.description}</p>
+          </section>
         )}
         <div className="product-actions">
           {managerUrl && (
@@ -65,27 +72,6 @@ export function ProductDetails({
           )}
           <FavoriteButton id={product.id} name={product.name} large />
         </div>
-      </div>
-      <div className="product-description-area">
-        {product.description && (
-          <section className="product-about">
-            <h2>Описание</h2>
-            <p>{product.description}</p>
-          </section>
-        )}
-        {!!details.length && (
-          <section className="product-specifications">
-            <h2>Характеристики</h2>
-            <dl className="specifications">
-              {details.map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
       </div>
     </div>
   );

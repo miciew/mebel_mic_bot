@@ -11,7 +11,7 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: calc(10 * var(--u));
+  gap: calc(2 * var(--u));
   flex-shrink: 0;
 }
 .brand-monogram {
@@ -32,6 +32,9 @@
   font-size: calc(16 * var(--u));
   line-height: 1.2;
   letter-spacing: -0.025em;
+}
+.brand-prefix {
+  color: var(--brown);
 }
 .brand-text small {
   font-size: max(8px, calc(7 * var(--u)));
@@ -177,6 +180,7 @@
   padding-bottom: calc(12 * var(--u));
 }
 .site-footer .brand-monogram,
+.site-footer .brand-prefix,
 .site-footer a {
   color: var(--bg-main);
 }
@@ -321,7 +325,7 @@
     gap: 12px;
   }
   .brand {
-    gap: 8px;
+    gap: 2px;
   }
   .brand-monogram {
     font-size: 42px;

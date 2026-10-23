@@ -6,7 +6,7 @@ export function Brand() {
         М
       </span>
       <span className="brand-text">
-        <strong>Миц Мебель</strong>
+        <strong><span className="brand-prefix">иц</span> Мебель</strong>
         <small>Мебельный салон</small>
       </span>
     </Link>

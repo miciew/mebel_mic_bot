@@ -19,6 +19,13 @@ TEXT_FIELDS = {
     "delivery_time": "Сроки доставки", "size": "Размер", "description": "Описание",
 }
 ARRAY_FIELDS = {"materials": "Материал", "rooms": "Комната", "styles": "Стиль"}
+# Only known public Product fields may be selected by the sheet setting.
+SUMMARY_FIELDS = {
+    field_key(column): (key, column, column)
+    for key, column in {**TEXT_FIELDS, **ARRAY_FIELDS, "price": "Цена", "colors": "Цвет",
+                        "mechanism": "Механизм", "hit": "Хит продаж"}.items()
+}
+SUMMARY_FIELDS["id"] = ("id", "ID", "Артикул")
 QUERY_FIELDS = {
     "ids": "ID", "name": "Название", "category": "Категория", "subcategory": "Подкатегория",
     "sub_category": "Подкатегория", "color": "Цвет", "material": "Материал", "mechanism": "Механизм",
@@ -58,6 +65,9 @@ class PublicPolicy:
         self.private = {"опт цена", "публиковать в канал"}
         if settings is not None:
             self.private.update(field_key(field) for field in settings.admin)
+        summary = (field_key(field) for field in settings.summary) if settings is not None else ()
+        self.summary_fields = tuple(SUMMARY_FIELDS[key] for key in dict.fromkeys(summary)
+                                    if key in SUMMARY_FIELDS and self.allows(SUMMARY_FIELDS[key][1]))
 
     def allows(self, column):
         return field_key(column) not in self.private
@@ -99,4 +109,20 @@ class PublicPolicy:
                 except ValueError:
                     continue
         result["photos"] = list(dict.fromkeys(links))
+        # Read normalized public values, never raw/unknown sheet fields or Telegram HTML.
+        attributes = []
+        for key, _column, label in self.summary_fields:
+            value = result[key]
+            if isinstance(value, list):
+                value = ", ".join(value)
+            elif isinstance(value, bool):
+                value = "Да" if value else "Нет"
+            elif key == "price" and value is not None:
+                value = f"{value:.2f}".rstrip("0").rstrip(".") + " ₽"
+            value = text(value)
+            if value:
+                if key == "size" and not re.search(r"см\.?$", value, flags=re.I):
+                    value += " см"
+                attributes.append({"label": label, "value": value})
+        result["summary_attributes"] = attributes
         return Product(**result)

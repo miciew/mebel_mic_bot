@@ -9,6 +9,11 @@ class PublicModel(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
+class SummaryAttribute(PublicModel):
+    label: str
+    value: str
+
+
 class Product(PublicModel):
     id: StrictStr = Field(min_length=1)
     name: str = ""
@@ -28,6 +33,7 @@ class Product(PublicModel):
     photos: list[str] = Field(default_factory=list)
     mechanism: str = ""
     hit: bool | None = None
+    summary_attributes: list[SummaryAttribute] = Field(default_factory=list)
 
 
 class DimensionFilters(PublicModel):

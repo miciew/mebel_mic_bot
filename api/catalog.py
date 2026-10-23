@@ -46,7 +46,8 @@ def public_catalog_revision(frame, policy: PublicPolicy):
     projection = public_rows(frame).loc[:, columns]
     # A stable missing-value representation also avoids non-finite JSON numbers.
     cells = projection.astype(object).where(projection.notna(), "").astype(str)
-    return digest({"version": 2, "public_columns": sorted(public_columns),
+    return digest({"version": 3, "public_columns": sorted(public_columns),
+                   "summary_fields": policy.summary_fields,
                    "columns": columns, "rows": cells.to_numpy().tolist()})
 
 
