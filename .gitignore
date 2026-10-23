@@ -11,3 +11,12 @@ __pycache__/
 venv/
 tokens.json
 logs/product_errors.log
+data/photo_search_api.db*
+web/node_modules/
+web/.next/
+web/coverage/
+web/test-results/
+web/playwright-report/
+web/.env*
+!web/.env.example
+web/tsconfig.tsbuildinfo

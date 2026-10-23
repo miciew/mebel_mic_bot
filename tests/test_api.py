@@ -4,7 +4,8 @@ import base64
 import copy
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
 
 import pandas as pd
 from fastapi.testclient import TestClient
@@ -74,7 +75,8 @@ class ApiTests(unittest.TestCase):
         self.llm = self.stack.enter_context(patch("services.query_parser.ask_llm", return_value={"success": False}))
         self.stack.enter_context(patch.object(catalog, "_fetch_sheets", side_effect=AssertionError("Unexpected network")))
         settings = Settings(cors_origins=("https://shop.example.test",), cursor_secret=b"fixture-secret" * 3)
-        self.client = self.stack.enter_context(TestClient(create_app(settings, runtime=self.runtime)))
+        self.client = self.stack.enter_context(TestClient(create_app(settings, runtime=self.runtime,
+            photo_runtime=SimpleNamespace(start=AsyncMock(), close=AsyncMock()))))
 
     def get(self, path, **params):
         return self.client.get(path, params=params)

@@ -13,14 +13,17 @@ from api.cursors import Cursors
 from api.errors import ApiError, error_response
 from api.filters import router as filters_router
 from api.products import router as products_router
+from api.photo_runtime import PhotoRuntime
+from api.photo_search import router as photo_router
 from api.schemas import Health
 from api.search import SearchRunner, router as search_router
 from api.settings import Settings
+from api.upload_limits import PhotoUploadLimit
 
 logger = logging.getLogger("mebel.api")
 
 
-def create_app(settings=None, *, runtime=None):
+def create_app(settings=None, *, runtime=None, photo_runtime=None):
     settings = settings or Settings.from_env()
     if not logger.handlers:
         handler = logging.StreamHandler()
@@ -33,15 +36,23 @@ def create_app(settings=None, *, runtime=None):
     async def lifespan(application):
         catalog = runtime if runtime is not None else CatalogRuntime(settings.refresh_interval)
         runner = SearchRunner(settings.search_workers, settings.search_timeout)
+        photos = photo_runtime if photo_runtime is not None else PhotoRuntime(settings, catalog)
         application.state.catalog = catalog
         application.state.cursors = Cursors(settings.cursor_secret)
         application.state.search_runner = runner
+        application.state.photo_runtime = photos
         try:
             await catalog.start()
+            await photos.start()
             yield
         finally:
-            await runner.close()
-            await catalog.close()
+            try:
+                await photos.close()
+            finally:
+                try:
+                    await runner.close()
+                finally:
+                    await catalog.close()
 
     application = FastAPI(title="Миц Мебель API", version="1.0.0", lifespan=lifespan)
 
@@ -77,8 +88,9 @@ def create_app(settings=None, *, runtime=None):
                     (perf_counter() - started) * 1000, response.headers.get("X-Result-Count", "-"))
         return response
 
+    application.add_middleware(PhotoUploadLimit)
     application.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                               allow_methods=["GET"], allow_headers=["Accept", "Content-Type"],
+                               allow_methods=["GET", "POST"], allow_headers=["Accept", "Content-Type"],
                                allow_credentials=False, expose_headers=["X-Result-Count"])
 
     @application.get("/api/health", response_model=Health)
@@ -88,6 +100,7 @@ def create_app(settings=None, *, runtime=None):
     application.include_router(products_router)
     application.include_router(filters_router)
     application.include_router(search_router)
+    application.include_router(photo_router)
     return application
 
 

@@ -1,6 +1,6 @@
 """Explicit public models; Russian sheet columns never become arbitrary JSON keys."""
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictStr, model_validator
 
@@ -30,7 +30,38 @@ class Product(PublicModel):
     hit: bool | None = None
 
 
-class CatalogFilters(PublicModel):
+class DimensionFilters(PublicModel):
+    length_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    width_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    height_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    depth_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    min_length_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    max_length_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    min_width_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    max_width_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    min_height_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    max_height_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    min_depth_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+    max_depth_cm: Annotated[FiniteFloat, Field(gt=0)] | None = None
+
+    @model_validator(mode="after")
+    def validate_dimensions(self):
+        for axis in ("length_cm", "width_cm", "height_cm", "depth_cm"):
+            scalar, minimum, maximum = (getattr(self, prefix + axis) for prefix in ("", "min_", "max_"))
+            if scalar is not None and maximum is not None and scalar != maximum:
+                raise ValueError("Conflicting dimension limits")
+            upper = maximum if maximum is not None else scalar
+            if minimum is not None and upper is not None and minimum > upper:
+                raise ValueError("Reversed dimension range")
+        return self
+
+
+class Interpretation(str, Enum):
+    category = "category"
+    model = "model"
+
+
+class CatalogFilters(DimensionFilters):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, str_strip_whitespace=True)
     category: str | None = Field(default=None, min_length=1, max_length=200)
     subcategory: str | None = Field(default=None, min_length=1, max_length=200)

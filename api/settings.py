@@ -11,6 +11,9 @@ class Settings:
     refresh_interval: float = 150
     search_workers: int = 2
     search_timeout: float = 30
+    photo_index_path: str = "data/photo_search_api.db"
+    photo_timeout: float = 180
+    photo_requests: int = 2
     cursor_secret: bytes = field(default_factory=lambda: secrets.token_bytes(32), repr=False)
 
     def __post_init__(self):
@@ -26,6 +29,10 @@ class Settings:
             raise ValueError("Invalid API search limits")
         if len(self.cursor_secret) < 32:
             raise ValueError("API_CURSOR_SECRET must contain at least 32 bytes")
+        if not 0 < self.photo_timeout <= 600 or not 1 <= self.photo_requests <= 8:
+            raise ValueError("Invalid API photo limits")
+        if not self.photo_index_path.strip():
+            raise ValueError("API_PHOTO_INDEX_PATH must not be empty")
 
     @classmethod
     def from_env(cls):
@@ -38,5 +45,8 @@ class Settings:
             refresh_interval=float(os.getenv("API_REFRESH_INTERVAL", "150")),
             search_workers=int(os.getenv("API_SEARCH_WORKERS", "2")),
             search_timeout=float(os.getenv("API_SEARCH_TIMEOUT", "30")),
+            photo_index_path=os.getenv("API_PHOTO_INDEX_PATH", "data/photo_search_api.db"),
+            photo_timeout=float(os.getenv("API_PHOTO_TIMEOUT", "180")),
+            photo_requests=int(os.getenv("API_PHOTO_REQUESTS", "2")),
             cursor_secret=secret.encode() if secret is not None else secrets.token_bytes(32),
         )

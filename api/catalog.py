@@ -9,6 +9,7 @@ from services.unified_search import candidate_catalog, visible_catalog
 from services.name_search import normalize_name
 
 from api.errors import ApiError
+from api.dimensions import DIMENSION_KEYS, catalog_dimension_params
 from api.cursors import digest
 from api.schemas import Health
 from api.serializers import ARRAY_FIELDS, TEXT_FIELDS, PublicPolicy, is_true, text
@@ -107,7 +108,7 @@ def select_catalog(frame, filters, policy: PublicPolicy):
     params = filters.model_dump(exclude_none=True, include={
         "category", "subcategory", "color", "material", "mechanism", "style", "room",
         "factory", "min_price", "max_price", "hit",
-    })
+    } | DIMENSION_KEYS)
     policy.check_query(params)
     hit = params.pop("hit", None)
     if "subcategory" in params:
@@ -116,7 +117,10 @@ def select_catalog(frame, filters, policy: PublicPolicy):
         params["factory"] = normalize_name(params["factory"])
         if not params["factory"]:
             raise ApiError(422, "VALIDATION_ERROR", "Некорректное название фабрики")
-    selected = candidate_catalog(public_rows(frame), params)
+    frame = public_rows(frame)
+    params = catalog_dimension_params(params, frame)
+    policy.check_query(params)
+    selected = candidate_catalog(frame, params)
     if hit is not None:
         if "Хит продаж" in selected:
             selected = selected.loc[selected["Хит продаж"].map(is_true) == hit]
