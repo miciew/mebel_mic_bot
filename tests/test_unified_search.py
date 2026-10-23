@@ -41,6 +41,31 @@ class UnifiedServiceTests(unittest.TestCase):
                 self.assertNotIn("min_price", request.params)
                 self.assertEqual([p["ID"] for p in execute_search(self.products, request.params).products], ["MIC00001"])
 
+    def test_compact_corner_ranges_do_not_become_model_or_price(self):
+        products = kitchens()
+        products["Подкатегория"] = "Угловой"
+        products["Размер"] = ["400x150", "450x200", "425x175", "425x201"]
+        with (patch.object(catalog, "CATALOG_CACHE", products),
+              patch("services.query_parser.ask_llm_manager", side_effect=AssertionError("No LLM needed"))):
+            for text in ("кухня размер 1.5-2 на 4-4.5 метра", "кухня 4-4.5 на 1.5-2 м"):
+                with self.subTest(text=text):
+                    request = parse_search_request(products, text)
+                    self.assertEqual(request.issues, [])
+                    self.assertNotIn("name", request.params)
+                    self.assertNotIn("min_price", request.params)
+                    self.assertNotIn("max_price", request.params)
+                    self.assertEqual(request.params["sub_category"], "угловой")
+                    self.assertEqual(request.params["min_width_cm"], 150)
+                    self.assertEqual(request.params["max_length_cm"], 450)
+                    self.assertEqual({p["ID"] for p in execute_search(products, request.params).products},
+                                     {"MIC00001", "MIC00002", "MIC00003"})
+            request = parse_search_request(products, "кухня Анна размер 1.5-2 на 4-4.5 метра белая до 80000")
+            self.assertEqual(request.issues, [])
+            self.assertEqual(request.params["name"], "анна")
+            self.assertEqual(request.params["max_price"], 80000)
+            self.assertNotIn("min_price", request.params)
+            self.assertEqual([p["ID"] for p in execute_search(products, request.params).products], ["MIC00001"])
+
     def test_model_color_price_all_must_match(self):
         request = parse_search_request(self.products, "кухня Анна белая до 60000", allow_llm=False)
         self.assertEqual(execute_search(self.products, request.params).products, [])
@@ -104,6 +129,38 @@ class UnifiedJourneys(unittest.IsolatedAsyncioTestCase):
     send = audit.CustomerJourneys.send
     click = audit.CustomerJourneys.click
     replies = audit.CustomerJourneys.replies
+
+    async def test_compact_corner_ranges_reach_the_real_dialog_and_results(self):
+        products = kitchens()
+        products["Подкатегория"] = "Угловой"
+        products["Размер"] = ["400x150", "450x200", "425x175", "425x201"]
+        catalog.CATALOG_CACHE = products
+        await self.send("кухня размер 1.5-2 на 4-4.5 метра")
+        session = conversation.get_session(1)
+        self.assertNotIn("pending_dimensions", session)
+        self.assertNotIn("pending_unified_dimensions", session)
+        self.assertEqual(session["query"]["sub_category"], "угловой")
+        self.assertEqual(session["query"]["min_width_cm"], 150)
+        self.assertEqual(session["query"]["max_width_cm"], 200)
+        self.assertEqual(session["query"]["min_length_cm"], 400)
+        self.assertEqual(session["query"]["max_length_cm"], 450)
+        await self.send(SHOW_RESULTS)
+        self.assertEqual({p["ID"] for p in conversation.get_search_results(1)},
+                         {"MIC00001", "MIC00002", "MIC00003"})
+
+    async def test_compact_range_repair_keeps_second_side_and_price(self):
+        catalog.CATALOG_CACHE = kitchens()
+        await self.send("кухня размер 2-1.5 на 4-4.5 метра до 100000")
+        self.assertIn("pending_dimensions", conversation.get_session(1))
+        await self.send("от 1.5 до 2 м")
+        session = conversation.get_session(1)
+        self.assertNotIn("pending_dimensions", session)
+        query = session["query"]
+        self.assertEqual(query["min_width_cm"], 150)
+        self.assertEqual(query["max_width_cm"], 200)
+        self.assertEqual(query["min_length_cm"], 400)
+        self.assertEqual(query["max_length_cm"], 450)
+        self.assertEqual(query["max_price"], 100000)
 
     async def test_search_intro_quotes_start_on_new_lines_in_markdown_v2(self):
         for entry in (ITEM_MENU_SEARCH, "product:new_search"):

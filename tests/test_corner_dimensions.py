@@ -71,6 +71,38 @@ class CornerDimensionTests(unittest.TestCase):
         self.assertEqual(self.ns["filter_products"](self.catalog, query)["ID"].tolist(),
                          ["lower", "upper", "inside"])
 
+    def test_compact_ranges_include_boundaries_and_reject_wrong_or_unknown_sizes(self):
+        self.catalog = pd.DataFrame([
+            {"ID": key, "Категория": "Кухня", "Подкатегория": subcategory, "Размер": size}
+            for key, subcategory, size in [
+                ("lower", "Угловой", "400x150"),
+                ("upper", "Угловая", "450x200"),
+                ("inside", "Угловой", "425x175"),
+                ("rotated", "Угловой", "175x425"),
+                ("too_short", "Угловой", "399x175"),
+                ("too_long", "Угловой", "451x175"),
+                ("too_narrow", "Угловой", "425x149"),
+                ("too_wide", "Угловой", "425x201"),
+                ("straight", "Прямой", "425x175"),
+                ("missing", "Угловой", ""),
+                ("one_side", "Угловой", "425"),
+            ]
+        ])
+        self.ns["get_catalog"].return_value = self.catalog
+        for text, expected in (
+            ("кухня размер 1.5-2 на 4-4.5 метра", ["lower", "upper", "inside", "rotated"]),
+            ("кухня 4-4.5 на 1.5-2 м", ["lower", "upper", "inside", "rotated"]),
+            ("кухня длина 4-4.5 на ширина 1.5-2 м", ["lower", "upper", "inside"]),
+        ):
+            with self.subTest(text=text):
+                query = self.ns["parse_query"](text)
+                self.assertEqual(query["sub_category"], "угловой")
+                self.assertEqual(query["corner_size_mode"], "ranges")
+                self.assertNotIn("dimension_issues", query)
+                self.assertIsNone(query["min_price"])
+                for name in ("filter_products", "filter_for_question"):
+                    self.assertEqual(self.ns[name](self.catalog, query)["ID"].tolist(), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

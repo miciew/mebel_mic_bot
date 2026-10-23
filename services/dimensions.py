@@ -1,4 +1,5 @@
 """Разбор именованных размеров и диапазонов без обращения к каталогу."""
+import math
 import re
 from decimal import Decimal
 
@@ -18,6 +19,49 @@ _COMPOUND = re.compile(
     re.IGNORECASE,
 )
 _PART = re.compile(rf"(?P<number>{_NUMBER})(?:\s*(?P<unit>{_UNIT})(?!\w))?", re.I)
+
+
+def _range_side_pattern(side):
+    return (
+        rf"(?:(?P<axis_{side}>{_AXIS})(?!\w)\s*[:=]?\s*)?"
+        rf"(?P<min_{side}>{_NUMBER})(?![\d.,])"
+        rf"(?:\s*(?P<min_unit_{side}>{_UNIT})(?!\w))?\s*[-–—]\s*"
+        rf"(?P<max_{side}>{_NUMBER})(?![\d.,])"
+        rf"(?:\s*(?P<max_unit_{side}>{_UNIT})(?!\w))?"
+    )
+
+
+_RANGE_PAIR = re.compile(
+    rf"(?<![\w.,-])(?:(?:размер(?:ы|ом)?|габариты)\s*[:=]?\s*)?"
+    + _range_side_pattern("a") + r"\s*(?:[xх×*]|\bна\b)\s*" + _range_side_pattern("b")
+    + r"(?![\w.,])", re.I,
+)
+
+
+def _range_pair_sides(match):
+    """Bounds in cm; an unnamed pair is ordered by upper, then lower bound."""
+    units = [match[f"{bound}_unit_{side}"] for side in ("a", "b") for bound in ("min", "max")]
+    common_unit = next((unit for unit in reversed(units) if unit), None)
+    ranges, fields = [], []
+    for side in ("a", "b"):
+        bounds = []
+        for bound, other in (("min", "max"), ("max", "min")):
+            number = Decimal(match[f"{bound}_{side}"].replace(",", "."))
+            unit = match[f"{bound}_unit_{side}"] or match[f"{other}_unit_{side}"] or common_unit
+            multiplier = DIMENSION_UNITS[unit.lower()] if unit else (100 if abs(number) < 10 else 1)
+            bounds.append(float(number * Decimal(str(multiplier))))
+        ranges.append(tuple(bounds))
+        axis = match[f"axis_{side}"]
+        fields.append(DIMENSION_ALIASES[axis.lower()] if axis else None)
+    named = any(fields)
+    if not named:
+        ranges.sort(key=lambda bounds: (bounds[1], bounds[0]), reverse=True)
+        fields = list(DIMENSION_ORDER[:2])
+    else:
+        for index, field in enumerate(fields):
+            if field is None:
+                fields[index] = next(field for field in DIMENSION_ORDER[:2] if field not in fields)
+    return list(zip(fields, ranges)), named
 
 
 def compound_dimensions(text):
@@ -116,8 +160,26 @@ def parse_dimension_constraints(text, default_field=None, *, infer_sides=False):
         sources.setdefault(field, []).append(issue)
 
     scalar_text = list(text)
+    # Consume bounded pairs before legacy compounds can extract the middle «2 на 4».
+    for match in _RANGE_PAIR.finditer(text):
+        if re.match(r"\s*(?:тыс|руб|₽|[кk](?!\w)|млн)", text[match.end():], re.I):
+            continue
+        sides, named = _range_pair_sides(match)
+        for field, (minimum, maximum) in sides:
+            issue = {"start": match.start(), "end": match.end(), "field": field,
+                     "text": match.group(), "named": named, "exact": False,
+                     "value_text": f"от {minimum:g} до {maximum:g} см",
+                     "other_ranges": {other: bounds for other, bounds in sides if other != field}}
+            if (not all(math.isfinite(value) for value in (minimum, maximum))
+                    or minimum <= 0 or maximum <= 0 or minimum > maximum):
+                issues.append(dict(issue, kind="range"))
+            else:
+                merge({"min_" + field: minimum, "max_" + field: maximum}, issue)
+        spans.append(match.span())
+        scalar_text[match.start():match.end()] = " " * (match.end() - match.start())
+    compound_text = "".join(scalar_text)
     compound_modes = []
-    for match, values in compound_dimensions(text):
+    for match, values in compound_dimensions(compound_text):
         named = bool(re.search(rf"(?<!\w)(?:{_AXIS})(?!\w)\s*[:=]?\s*$", text[:match.start()], re.I))
         compound_modes.append((len(values), named))
         if infer_sides and len(values) == 2 and not named:
@@ -224,7 +286,7 @@ def parse_dimension_constraints(text, default_field=None, *, infer_sides=False):
                 "fields": fields, "unordered": unordered, "exact_fields": exact_fields,
                 "standalone": default_field is None,
             }
-        pair = extract_dimension_pair(text)
+        pair = extract_dimension_pair(compound_text)
         if pair and fields == DIMENSION_ORDER[:2] and unordered:
             constraints["dimension_pair"] = (*sorted(pair[:2], reverse=True), pair[2])
         elif paired and unordered and all(match["upper"] is None and not match["lower"] for match in unnamed):
@@ -274,13 +336,19 @@ def resolve_dimension_clarification(original, issue, answer, default_field=None)
     for other in issue.get("inferred_axes", []):
         edits[(other["start"], other["end"])] = (
             DIMENSION_LABELS[other["field"]] + " " + original[other["start"]:other["end"]])
-    if issue.get("other_values"):
-        edits[(issue["start"], issue["end"])] += " " + ", ".join(
-            f"{DIMENSION_LABELS[key]} {value:g} см" for key, value in issue["other_values"].items())
+    def other_dimensions(item):
+        values = [f"{DIMENSION_LABELS[key]} {value:g} см"
+                  for key, value in item.get("other_values", {}).items()]
+        values.extend(f"{DIMENSION_LABELS[key]} от {minimum:g} до {maximum:g} см"
+                      for key, (minimum, maximum) in item.get("other_ranges", {}).items())
+        return ", ".join(values)
+
+    other_text = other_dimensions(issue)
+    if other_text:
+        edits[(issue["start"], issue["end"])] += " " + other_text
     if replace_previous:
         for previous in issue.get("previous", []):
-            edits[(previous["start"], previous["end"])] = ", ".join(
-                f"{DIMENSION_LABELS[key]} {value:g} см" for key, value in previous.get("other_values", {}).items())
+            edits[(previous["start"], previous["end"])] = other_dimensions(previous)
     for (start, end), value in sorted(edits.items(), reverse=True):
         original = original[:start] + value + original[end:]
     return original

@@ -8,6 +8,87 @@ from test_dimensions import parser_namespace
 
 
 class DimensionRangeTests(unittest.TestCase):
+    def test_compact_pair_units_separators_and_order(self):
+        examples = (
+            "кухня размер 1.5-2 на 4-4.5 метра",
+            "кухня размер 4-4.5 на 1.5-2 м",
+            "1,5–2 на 4–4,5м",
+            "150—200 на 400—450 см",
+            "1.5 м-200 см × 4000-4500 мм",
+            "размеры: 1.5-2 м х 4-4.5 м",
+            "1.5-2*4-4.5 м",
+            "1.5-2 на 4-4.5",
+        )
+        for text in examples:
+            for default in (None, "width_cm", "height_cm"):
+                with self.subTest(text=text, default=default):
+                    values, remainder, issues = parse_dimension_constraints(text, default, infer_sides=True)
+                    self.assertEqual(issues, [])
+                    self.assertEqual({key: values[key] for key in (
+                        "min_length_cm", "max_length_cm", "min_width_cm", "max_width_cm")},
+                        {"min_length_cm": 400, "max_length_cm": 450,
+                         "min_width_cm": 150, "max_width_cm": 200})
+                    self.assertEqual(values["dimension_sides"]["fields"], ("length_cm", "width_cm"))
+                    self.assertTrue(values["dimension_sides"]["unordered"])
+                    self.assertNotIn("dimension_pair", values)
+                    self.assertFalse(any(character.isdigit() for character in remainder))
+                    self.assertNotIn("размер", remainder)
+
+    def test_compact_pair_explicit_axis_names_take_priority(self):
+        for text in ("длина 1.5-2 на ширина 4-4.5 м", "ширина 4-4.5 на 1.5-2 м"):
+            with self.subTest(text=text):
+                values, _, issues = parse_dimension_constraints(text, infer_sides=True)
+                self.assertEqual(issues, [])
+                self.assertEqual(values["min_length_cm"], 150)
+                self.assertEqual(values["max_width_cm"], 450)
+                self.assertFalse(values["dimension_sides"]["unordered"])
+
+    def test_compact_pair_preserves_budget_and_named_height(self):
+        query = parser_namespace()["parse_query"](
+            "кухня размер 1.5-2 на 4-4.5 метра высота до 240 см от 80 до 150 тыс")
+        self.assertNotIn("dimension_issues", query)
+        self.assertEqual(query["sub_category"], "угловой")
+        self.assertEqual(query["min_width_cm"], 150)
+        self.assertEqual(query["max_length_cm"], 450)
+        self.assertEqual(query["max_height_cm"], 240)
+        self.assertEqual(query["min_price"], 80000)
+        self.assertEqual(query["max_price"], 150000)
+
+    def test_invalid_compact_range_is_clarified_without_losing_other_side(self):
+        for dimensions, field, answer in (
+            ("2-1.5 на 4-4.5 м", "width_cm", "от 1.5 до 2 м"),
+            ("1.5-2 на 4.5-4 м", "length_cm", "от 4 до 4.5 м"),
+            ("0-2 на 4-4.5 м", "width_cm", "от 1.5 до 2 м"),
+            ("-1.5-2 на 4-4.5 м", "width_cm", "от 1.5 до 2 м"),
+        ):
+            text = f"кухня размер {dimensions} до 150000 руб"
+            with self.subTest(text=text):
+                _, _, issues = parse_dimension_constraints(text, infer_sides=True)
+                self.assertEqual(issues[0]["kind"], "range")
+                self.assertEqual(issues[0]["field"], field)
+                corrected = resolve_dimension_clarification(text, issues[0], answer)
+                self.assertIsNotNone(corrected)
+                query = parser_namespace()["parse_query"](corrected)
+                self.assertNotIn("dimension_issues", query)
+                self.assertEqual(query["min_width_cm"], 150)
+                self.assertEqual(query["max_width_cm"], 200)
+                self.assertEqual(query["min_length_cm"], 400)
+                self.assertEqual(query["max_length_cm"], 450)
+                self.assertEqual(query["max_price"], 150000)
+
+    def test_replacing_a_conflicting_length_keeps_the_compact_width_range(self):
+        text = "кухня размер 1.5-2 на 4-4.5 м, длина от 500 до 550 см до 150000 руб"
+        _, _, issues = parse_dimension_constraints(text, infer_sides=True)
+        self.assertEqual(issues[0]["kind"], "conflict")
+        corrected = resolve_dimension_clarification(text, issues[0], "новая длина")
+        query = parser_namespace()["parse_query"](corrected)
+        self.assertNotIn("dimension_issues", query)
+        self.assertEqual(query["min_width_cm"], 150)
+        self.assertEqual(query["max_width_cm"], 200)
+        self.assertEqual(query["min_length_cm"], 500)
+        self.assertEqual(query["max_length_cm"], 550)
+        self.assertEqual(query["max_price"], 150000)
+
     def test_two_ranges_are_length_and_width_even_when_answering_width(self):
         for field in (None, "length_cm", "width_cm", "height_cm"):
             with self.subTest(field=field):
