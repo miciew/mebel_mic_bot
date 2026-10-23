@@ -4,6 +4,7 @@ import { Brand } from "./Brand";
 import { MobileMenu } from "./MobileMenu";
 import { PrimaryNavigation } from "./PrimaryNavigation";
 import { Icon } from "@/components/ui/Icon";
+import { SearchForm } from "@/features/search/SearchForm";
 
 export function SiteHeader({
   managerUrl,
@@ -14,34 +15,44 @@ export function SiteHeader({
   address?: string;
   hours?: string;
 }) {
+  const phone = managerUrl ? new URL(managerUrl).pathname.slice(1) : "";
   return (
     <header className="site-header">
       <div className="container header-top">
         <Brand />
-        {address && (
-          <Link className="header-address" href="/#contacts">
-            <Icon name="pin" />
-            <span>{address}</span>
-          </Link>
-        )}
         <div className="header-contact">
-          {hours && (
-            <span>
+          {address && (
+            <Link className="header-address" href="/#contacts">
+              <Icon name="pin" />
+              <span>
+                {address}
+                {hours && <small>{hours}</small>}
+              </span>
+            </Link>
+          )}
+          {!address && hours && (
+            <span className="header-hours">
               <Icon name="clock" />
               {hours}
             </span>
           )}
           {managerUrl && (
             <a
+              className="header-manager"
               href={managerUrl}
-              className="button button-secondary"
               target="_blank"
               rel="noopener noreferrer"
             >
-              <Icon name="chat" />
-              Связаться
+              <Icon name="phone" />
+              <span>
+                +{phone}
+                <small>Связаться с менеджером</small>
+              </span>
             </a>
           )}
+          <div className="header-desktop-favorite">
+            <FavoritesLink />
+          </div>
         </div>
         <div className="header-mobile-actions">
           <FavoritesLink />
@@ -51,11 +62,7 @@ export function SiteHeader({
       <div className="header-nav-bar">
         <div className="container header-nav">
           <PrimaryNavigation />
-          <Link href="/catalog#search" className="header-search-link">
-            <Icon name="search" />
-            Поиск мебели…
-          </Link>
-          <FavoritesLink />
+          <SearchForm variant="nav" label="Поиск в шапке сайта" />
         </div>
       </div>
     </header>

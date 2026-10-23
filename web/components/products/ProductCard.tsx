@@ -30,11 +30,6 @@ export function ProductCard({ product }: { product: Product }) {
             {product.name || product.id}
           </Link>
         </h3>
-        <p className="product-description">
-          {[product.size, product.colors.join(", "), product.mechanism]
-            .filter(Boolean)
-            .join(" · ") || `Артикул ${product.id}`}
-        </p>
         <div className="product-card-bottom">
           <p
             className={`price ${product.price === null ? "price-on-request" : ""}`}
@@ -42,7 +37,12 @@ export function ProductCard({ product }: { product: Product }) {
             {formatPrice(product.price)}
           </p>
           {product.availability && (
-            <span className="availability">{product.availability}</span>
+            <span
+              className="availability"
+              data-availability={product.availability}
+            >
+              {product.availability}
+            </span>
           )}
         </div>
       </div>

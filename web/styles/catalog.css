@@ -264,9 +264,6 @@
   padding-bottom: 8px;
 }
 @media (min-width: 1600px) {
-  .container {
-    width: min(1440px, calc(100% - 64px));
-  }
   .catalog-layout {
     grid-template-columns: 260px minmax(0, 1fr);
   }

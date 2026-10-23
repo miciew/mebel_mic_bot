@@ -106,21 +106,30 @@ legend {
   margin-bottom: 12px;
 }
 .container {
-  width: min(1280px, calc(100% - 64px));
+  width: min(1280px, 89.3%);
   margin-inline: auto;
 }
 .section {
-  padding-block: 32px;
+  padding-block: 0;
 }
 .section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 24px;
+  margin-bottom: calc(14 * var(--u));
+}
+.categories-section {
+  padding-block: calc(14 * var(--u)) calc(22 * var(--u));
+}
+.section-heading h2 {
+  font-size: calc(24 * var(--u));
 }
 .section-heading h2 {
   margin: 0;
+}
+.section:has(.product-grid) .section-heading {
+  margin-bottom: calc(8 * var(--u));
 }
 .section-heading > a {
   display: inline-flex;

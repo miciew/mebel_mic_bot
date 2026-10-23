@@ -4,24 +4,19 @@ export function HelpSection() {
   return (
     <section className="container selection-section" id="selection-help">
       <div className="selection-copy">
-        <span className="eyebrow">Подбор мебели</span>
-        <h2>
-          Не знаете,
-          <br />
-          что выбрать?
-        </h2>
+        <h2>Не знаете, что выбрать?</h2>
         <p>
-          Опишите мебель или загрузите фотографию — мы найдём подходящие
-          варианты под ваши размеры и бюджет.
+          Опишите мебель или загрузите фотографию —<br />
+          мы найдём подходящие варианты.
         </p>
-        <SearchForm label="Поиск в подборе мебели" />
+        <SearchForm label="Поиск в подборе мебели" variant="inline" />
       </div>
       <div className="selection-image">
         <Image
           src="/images/selection-block.webp"
           alt="Мебель для гостиной в тёплом современном интерьере"
           fill
-          sizes="(max-width: 767px) 100vw, 45vw"
+          sizes="(max-width: 767px) 100vw, 40vw"
         />
       </div>
     </section>

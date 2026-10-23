@@ -11,16 +11,7 @@ export function ContactCTA({
 }) {
   return (
     <section className="container showroom-section" id="about">
-      <div className="showroom-image">
-        <Image
-          src="/images/showroom-block.webp"
-          alt="Подборка мебели в светлом интерьере"
-          fill
-          sizes="(max-width: 767px) 100vw, 50vw"
-        />
-      </div>
       <div className="showroom-copy" id="contacts">
-        <span className="eyebrow">Миц Мебель</span>
         <h2>Наш салон</h2>
         <p>
           Поможем подобрать мебель
@@ -45,17 +36,18 @@ export function ContactCTA({
             target="_blank"
             rel="noopener noreferrer"
           >
-            <Icon name="chat" />
             Связаться с менеджером
+            <Icon name="arrow" />
           </a>
         )}
-        <div className="delivery-note" id="delivery">
-          <h3>Доставка и оплата</h3>
-          <p>
-            Доступные сведения о доставке смотрите в карточке выбранного товара.
-            Условия оплаты уточняйте у менеджера.
-          </p>
-        </div>
+      </div>
+      <div className="showroom-image">
+        <Image
+          src="/images/showroom-block.webp"
+          alt="Подборка мебели в светлом интерьере"
+          fill
+          sizes="(max-width: 767px) 100vw, 58vw"
+        />
       </div>
     </section>
   );

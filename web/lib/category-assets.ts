@@ -1,3 +1,4 @@
+import type { FilterValue } from "@/types/api";
 // Presentation only: API category values and counts are never rewritten.
 const groups = [
   {
@@ -19,6 +20,16 @@ const groups = [
     image: "category-living.webp",
   },
 ] as const;
+export function categoryTiles(items: FilterValue[]) {
+  if (!items.length) return [];
+  return groups.map((group, order) => ({
+    title: group.title,
+    image: "/images/" + group.image,
+    members: items.filter(
+      (item) => categoryPresentation(item.value).order === order,
+    ),
+  }));
+}
 export function categoryPresentation(value: string) {
   const key = value.trim().toLocaleLowerCase("ru");
   const index = groups.findIndex((group) =>

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { siteConfig } from "@/lib/site-config";
+import { navigationCategories } from "@/lib/navigation-categories";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -14,8 +15,13 @@ export const metadata: Metadata = {
   description:
     "Кухни, диваны, шкафы и мебель для спальни. Подбор по модели, цене, размерам и фотографии.",
 };
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
   const config = siteConfig();
+  const categories = await navigationCategories();
   return (
     <html lang="ru" data-scroll-behavior="smooth">
       <body>
@@ -30,6 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           />
           <main id="main">{children}</main>
           <SiteFooter
+            categories={categories}
             managerUrl={config.managerUrl}
             address={config.address}
             hours={config.hours}

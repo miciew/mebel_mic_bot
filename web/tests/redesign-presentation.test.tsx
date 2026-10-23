@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Categories } from "@/components/home/Categories";
 import { Hero } from "@/components/home/Hero";
@@ -37,10 +37,25 @@ describe("Store presentation", () => {
       ).searchParams.get("category"),
     ).toBe("Спальня");
     expect(within(bedroom).getByText("4 товара")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Столы/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Стулья/ })).toBeInTheDocument();
-    expect(screen.getByText("Неизвестная категория")).toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(5);
+    fireEvent.click(screen.getByLabelText("Выбрать раздел: Столы и стулья"));
+    const parts = screen.getByRole("navigation", {
+      name: "Разделы: Столы и стулья",
+    });
+    for (const value of ["Столы", "Стулья"]) {
+      const link = within(parts).getByRole("link", {
+        name: new RegExp(`^${value}:`),
+      });
+      expect(
+        new URL(
+          link.getAttribute("href")!,
+          "http://localhost",
+        ).searchParams.get("category"),
+      ).toBe(value);
+    }
+    fireEvent.click(screen.getByText("Все категории", { selector: "summary" }));
+    const all = screen.getByRole("navigation", { name: "Все категории" });
+    expect(within(all).getByText("Неизвестная категория")).toBeInTheDocument();
+    expect(within(all).getAllByRole("link")).toHaveLength(5);
   });
   it("uses the provided hero and unique search input IDs", () => {
     render(

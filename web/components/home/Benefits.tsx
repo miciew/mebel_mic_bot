@@ -1,14 +1,14 @@
 import { Icon, type IconName } from "@/components/ui/Icon";
 const benefits: { icon: IconName; title: string; text: string }[] = [
   {
-    icon: "grid",
+    icon: "sofa",
     title: "Большой каталог",
     text: "Мебель для разных комнат и интерьеров",
   },
   {
-    icon: "search",
-    title: "Умный поиск",
-    text: "По модели, характеристикам и размерам",
+    icon: "settings",
+    title: "Умный подбор",
+    text: "По параметрам, размерам и бюджету",
   },
   {
     icon: "camera",
@@ -16,7 +16,7 @@ const benefits: { icon: IconName; title: string; text: string }[] = [
     text: "Загрузите фото — найдём похожую мебель",
   },
   {
-    icon: "chat",
+    icon: "headset",
     title: "Помощь менеджера",
     text: "Уточните наличие и детали выбранной модели",
   },
@@ -26,7 +26,9 @@ export function Benefits() {
     <section className="container benefits" aria-label="Возможности магазина">
       {benefits.map((item) => (
         <div key={item.title}>
-          <Icon name={item.icon} />
+          <span className="benefit-icon">
+            <Icon name={item.icon} />
+          </span>
           <div>
             <h3>{item.title}</h3>
             <p>{item.text}</p>

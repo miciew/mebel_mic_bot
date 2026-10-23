@@ -16,7 +16,10 @@ test("model and mixed natural-language conditions use backend search", async ({
 }) => {
   await page.goto("/catalog?q=Анна");
   await expect(page.locator(".product-card")).toHaveCount(2);
-  await page.getByRole("searchbox").fill("белая кухня Анна до 80000");
+  await page
+    .getByRole("main")
+    .getByRole("searchbox")
+    .fill("белая кухня Анна до 80000");
   await page.getByRole("button", { name: "Найти", exact: true }).click();
   await expect(page.locator(".product-card")).toHaveCount(1);
   await expect(page.locator(".product-card")).toContainText("70");
@@ -51,7 +54,10 @@ test("photo and caption are submitted together", async ({ page, request }) => {
   await expect(
     page.getByRole("img", { name: "Выбранная фотография мебели" }),
   ).toBeVisible();
-  await page.getByRole("searchbox").fill("белая кухня до 80000");
+  await page
+    .getByRole("main")
+    .getByRole("searchbox")
+    .fill("белая кухня до 80000");
   await page.getByRole("button", { name: /Найти похожее/ }).click();
   await expect(page.locator(".product-card")).toHaveCount(1);
   await expect(

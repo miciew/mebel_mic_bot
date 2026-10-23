@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getProducts } from "@/lib/api/products";
-import { getCategories } from "@/lib/api/filters";
+import { navigationCategories } from "@/lib/navigation-categories";
 import { siteConfig } from "@/lib/site-config";
 import { Hero } from "@/components/home/Hero";
 import { Categories } from "@/components/home/Categories";
@@ -16,7 +16,7 @@ export function generateMetadata(): Metadata {
 }
 export default async function HomePage() {
   const [categories, hits] = await Promise.all([
-    getCategories().catch(() => []),
+    navigationCategories(),
     getProducts({ hit: true, limit: 4 }).catch(() => null),
   ]);
   const config = siteConfig();

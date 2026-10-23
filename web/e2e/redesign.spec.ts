@@ -165,3 +165,60 @@ for (const width of [390, 1440]) {
     },
   );
 }
+
+test("homepage keeps the approved 1024px composition", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto("/");
+  const rect = async (selector: string) =>
+    page.locator(selector).evaluate((element) => {
+      const r = element.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+  for (const [selector, height] of [
+    [".site-header", 93],
+    [".hero", 277],
+    [".hero-search", 90],
+    [".selection-section", 142],
+    [".showroom-section", 144],
+  ] as const) {
+    expect(
+      Math.abs((await rect(selector)).height - height),
+      selector,
+    ).toBeLessThanOrEqual(2);
+  }
+  await expect(page.locator(".category-card")).toHaveCount(6);
+  const rows = await page
+    .locator(".category-card")
+    .evaluateAll((cards) =>
+      cards.map((card) => card.getBoundingClientRect().top),
+    );
+  expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1);
+  const photo = await rect(".section .product-visual >> nth=0");
+  expect(photo.width / photo.height).toBeCloseTo(1.9, 1);
+  const salonCopy = await rect(".showroom-copy"),
+    salonPhoto = await rect(".showroom-image");
+  expect(salonCopy.x).toBeLessThan(salonPhoto.x);
+  const selection = await rect(".selection-section");
+  expect(selection.height).toBeLessThan(150);
+  await noOverflow(page);
+  await page.locator(".showroom-image").scrollIntoViewIfNeeded();
+  await page.locator(".category-grid").scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({
+    path: info.outputPath("home-reference-1024.png"),
+    fullPage: true,
+  });
+});
+
+test("header search keeps the unified backend ID search", async ({ page }) => {
+  await page.goto("/");
+  const form = page.getByRole("search", { name: "Поиск в шапке сайта" });
+  await form.getByRole("searchbox").fill("MIC00265");
+  await form.getByRole("button", { name: "Найти в каталоге" }).click();
+  await expect(
+    page.getByRole("main").getByRole("link", { name: "Невада", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".product-card")).toHaveCount(1);
+});
