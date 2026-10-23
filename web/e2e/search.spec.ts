@@ -2,8 +2,9 @@ import { test, expect } from "@playwright/test";
 
 test("hero search sends an ID through the unified API", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("searchbox").fill("MIC00265");
-  await page.getByRole("button", { name: "Найти", exact: true }).click();
+  const mainSearch = page.getByRole("search", { name: "Главный поиск мебели" });
+  await mainSearch.getByRole("searchbox").fill("MIC00265");
+  await mainSearch.getByRole("button", { name: "Найти", exact: true }).click();
   await expect(
     page.getByRole("link", { name: "Невада", exact: true }),
   ).toBeVisible();
@@ -42,13 +43,11 @@ test("photo and caption are submitted together", async ({ page, request }) => {
     await request.get("http://127.0.0.1:8011/fixture-upload.jpg")
   ).body();
   await page.goto("/catalog?mode=photo");
-  await page
-    .getByLabel("Выбрать фотографию мебели")
-    .setInputFiles({
-      name: "kitchen.jpg",
-      mimeType: "image/jpeg",
-      buffer: bytes,
-    });
+  await page.getByLabel("Выбрать фотографию мебели").setInputFiles({
+    name: "kitchen.jpg",
+    mimeType: "image/jpeg",
+    buffer: bytes,
+  });
   await expect(
     page.getByRole("img", { name: "Выбранная фотография мебели" }),
   ).toBeVisible();

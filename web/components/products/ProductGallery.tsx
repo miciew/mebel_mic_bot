@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ProductImage } from "./ProductImage";
+import { Icon } from "@/components/ui/Icon";
 export function ProductGallery({
   photos,
   name,
@@ -42,7 +43,7 @@ export function ProductGallery({
               aria-pressed={index === selected}
             >
               {/\.(mp4|mov|avi|webm)(?:\?|$)/i.test(photo) ? (
-                <span aria-hidden="true">▷</span>
+                <Icon name="play" />
               ) : (
                 <ProductImage src={photo} name={`Фото ${index + 1}`} />
               )}
@@ -57,7 +58,7 @@ export function ProductGallery({
           target="_blank"
           rel="noopener noreferrer"
         >
-          Открыть оригинал фото или видео ↗
+          Открыть оригинал фото или видео <Icon name="arrow" />
         </a>
       )}
     </div>

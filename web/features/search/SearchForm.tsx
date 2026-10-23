@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { Icon } from "@/components/ui/Icon";
 import { PhotoUpload } from "./PhotoUpload";
 import { usePhotoState } from "./SearchProvider";
 
@@ -8,12 +9,15 @@ export function SearchForm({
   initialQuery = "",
   photoMode = false,
   onSearch,
+  label = "Поиск мебели",
 }: {
   initialQuery?: string;
   photoMode?: boolean;
   onSearch?: (q: string) => void;
+  label?: string;
 }) {
   const router = useRouter();
+  const inputId = useId();
   const { photo, caption, submitPhoto } = usePhotoState();
   const [withPhoto, setWithPhoto] = useState(photoMode);
   const [query, setQuery] = useState(
@@ -35,6 +39,7 @@ export function SearchForm({
       className={`search-form ${withPhoto ? "with-photo" : ""}`}
       onSubmit={submit}
       role="search"
+      aria-label={label}
     >
       <div className="search-mode">
         <span>
@@ -46,19 +51,20 @@ export function SearchForm({
           aria-pressed={withPhoto}
           onClick={() => setWithPhoto((value) => !value)}
         >
-          {withPhoto ? "Поиск текстом" : "▣ Поиск по фото"}
+          <Icon name={withPhoto ? "search" : "camera"} />
+          {withPhoto ? "Поиск текстом" : "Найти по фото"}
         </button>
       </div>
       {withPhoto && <PhotoUpload />}
-      <label className="sr-only" htmlFor="main-search">
+      <label className="sr-only" htmlFor={inputId}>
         {withPhoto ? "Что уточнить к фотографии?" : "Что вы ищете?"}
       </label>
       <div className="search-input-row">
         <span className="search-icon" aria-hidden="true">
-          ⌕
+          <Icon name="search" />
         </span>
         <input
-          id="main-search"
+          id={inputId}
           type="search"
           value={query}
           maxLength={1000}
@@ -72,7 +78,7 @@ export function SearchForm({
         />
         <button className="button" type="submit" disabled={withPhoto && !photo}>
           {withPhoto ? "Найти похожее" : "Найти"}
-          <span aria-hidden="true">→</span>
+          <Icon name="arrow" />
         </button>
       </div>
       <p className="search-hint">

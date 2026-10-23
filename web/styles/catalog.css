@@ -1,0 +1,336 @@
+.catalog-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.desktop-filters {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  min-width: 0;
+}
+.catalog-results {
+  min-width: 0;
+}
+.filter-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.filter-heading h2 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.field select {
+  width: 100%;
+  font-size: 14px;
+}
+.filter-section,
+.dimension-details {
+  border-top: 1px solid var(--border);
+  margin-bottom: 0;
+  padding-block: 0;
+}
+.filter-section summary,
+.dimension-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 16px 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.filter-section summary::-webkit-details-marker,
+.dimension-details summary::-webkit-details-marker {
+  display: none;
+}
+.filter-section summary svg,
+.dimension-details summary svg {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.2s;
+}
+.filter-section[open] > summary svg,
+.dimension-details[open] > summary svg {
+  transform: rotate(180deg);
+}
+.price-fieldset {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.price-fieldset legend {
+  padding-top: 16px;
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+.range-inputs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.range-inputs label {
+  flex: 1;
+  min-width: 0;
+}
+.range-inputs input {
+  width: 100%;
+  font-size: 14px;
+  padding: 10px;
+}
+.range-inputs > span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.dimension-fields {
+  margin-bottom: 16px;
+}
+.dimension-fields legend {
+  display: none;
+}
+.dimension-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.dimension-fields > .field-hint {
+  font-size: 13px;
+}
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.checkbox-field input {
+  accent-color: var(--brown);
+  min-height: 20px;
+  width: 20px;
+  height: 20px;
+}
+.filter-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding-top: 24px;
+}
+.filter-actions .button {
+  width: 100%;
+  padding-inline: 12px;
+  font-size: 14px;
+}
+.filter-reset {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  text-decoration: underline;
+  color: var(--text-muted);
+}
+.catalog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.catalog-toolbar p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+.sort-control select {
+  font-size: 14px;
+  background: var(--surface);
+}
+.mobile-filter-button {
+  display: none;
+}
+.active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 0 20px;
+}
+.active-filters > span,
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-alt);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  min-height: 36px;
+}
+.filter-chip svg {
+  width: 16px;
+  height: 16px;
+}
+.filter-chip:hover {
+  background: var(--border);
+}
+.clear-filters {
+  font-size: 13px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: underline;
+  padding: 8px;
+}
+.catalog-notice {
+  padding: 12px 16px;
+  background: var(--bg-alt);
+  color: var(--brown);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+.scroll-sentinel {
+  height: 1px;
+}
+.load-more {
+  text-align: center;
+  padding: 24px;
+}
+.feed-end {
+  text-align: center;
+  padding: 24px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.filter-drawer {
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--surface);
+  padding: 24px;
+  width: min(100%, 500px);
+  max-width: 100%;
+  max-height: 92dvh;
+  inset: auto 0 0;
+  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.filter-drawer::backdrop {
+  background: rgb(53 39 30 / 50%);
+}
+.drawer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.drawer-heading h2 {
+  font-size: 26px;
+  margin: 0;
+}
+.filter-drawer .filter-heading {
+  display: none;
+}
+.filter-drawer .filter-actions {
+  position: sticky;
+  bottom: -24px;
+  background: var(--surface);
+  padding: 16px 0 8px;
+  border-top: 1px solid var(--border);
+  z-index: 3;
+}
+.filter-drawer .filters-form {
+  padding-bottom: 8px;
+}
+@media (min-width: 1600px) {
+  .container {
+    width: min(1440px, calc(100% - 64px));
+  }
+  .catalog-layout {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+}
+@media (max-width: 1023px) {
+  .catalog-layout {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 16px;
+  }
+  .desktop-filters {
+    padding: 16px;
+  }
+  .catalog-toolbar {
+    gap: 12px;
+  }
+}
+@media (max-width: 800px) {
+  .catalog-layout {
+    display: block;
+  }
+  .desktop-filters {
+    display: none;
+  }
+  .mobile-filter-button {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .catalog-toolbar {
+    gap: 12px;
+  }
+  .catalog-toolbar p {
+    margin-right: auto;
+  }
+}
+@media (max-width: 600px) {
+  .catalog-toolbar {
+    gap: 8px;
+  }
+  .sort-control {
+    flex-basis: 100%;
+  }
+  .sort-control select {
+    width: 100%;
+    font-size: 14px;
+  }
+  .active-filters {
+    gap: 8px;
+  }
+  .active-filters > span,
+  .filter-chip {
+    font-size: 13px;
+  }
+  .filter-drawer {
+    padding: 20px;
+    max-height: 92dvh;
+  }
+  .filter-drawer .filter-actions {
+    bottom: -20px;
+  }
+  .dimension-row {
+    grid-template-columns: 70px minmax(0, 1fr);
+    align-items: center;
+  }
+  .catalog-toolbar .button {
+    min-height: 44px;
+  }
+}

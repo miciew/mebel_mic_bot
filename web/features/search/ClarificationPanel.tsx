@@ -18,7 +18,7 @@ export function ClarificationPanel({
   const [corrected, setCorrected] = useState(query);
   return (
     <section className="clarification-panel" aria-label="Уточнение поиска">
-      <span className="eyebrow">Поможем уточнить</span>
+      <span className="eyebrow">Нужно уточнение</span>
       <h2>{clarification.message}</h2>
       {clarification.options.length > 0 && (
         <div className="choice-buttons">

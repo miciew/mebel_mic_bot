@@ -14,6 +14,8 @@ logs/product_errors.log
 data/photo_search_api.db*
 web/node_modules/
 web/.next/
+web/.next-e2e/
+web/.next-build/
 web/coverage/
 web/test-results/
 web/playwright-report/

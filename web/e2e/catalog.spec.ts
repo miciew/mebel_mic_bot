@@ -28,7 +28,7 @@ test("category and dimensions stay in URL and filter on the backend", async ({
   await form
     .getByRole("combobox", { name: "Категория", exact: true })
     .selectOption("Шкаф");
-  await form.locator("summary").click();
+  await form.locator(".dimension-details summary").click();
   await form.getByLabel("Ширина от").fill("120");
   await form.getByLabel("Ширина до").fill("180");
   await form.getByRole("button", { name: /Показать товары/ }).click();

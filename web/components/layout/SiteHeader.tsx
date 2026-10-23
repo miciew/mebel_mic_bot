@@ -1,22 +1,62 @@
 import Link from "next/link";
 import { FavoritesLink } from "./FavoritesLink";
-export function SiteHeader() {
+import { Brand } from "./Brand";
+import { MobileMenu } from "./MobileMenu";
+import { PrimaryNavigation } from "./PrimaryNavigation";
+import { Icon } from "@/components/ui/Icon";
+
+export function SiteHeader({
+  managerUrl,
+  address,
+  hours,
+}: {
+  managerUrl?: string;
+  address?: string;
+  hours?: string;
+}) {
   return (
     <header className="site-header">
-      <div className="container header-inner">
-        <Link href="/" className="brand" aria-label="Миц Мебель — главная">
-          <span>
-            миц<span className="brand-dot">.</span>
-          </span>
-          <small>мебель</small>
-        </Link>
-        <nav aria-label="Основная навигация">
-          <Link href="/catalog">Каталог</Link>
-          <Link href="/catalog#search" className="header-search">
-            Подобрать мебель
+      <div className="container header-top">
+        <Brand />
+        {address && (
+          <Link className="header-address" href="/#contacts">
+            <Icon name="pin" />
+            <span>{address}</span>
           </Link>
-        </nav>
-        <FavoritesLink />
+        )}
+        <div className="header-contact">
+          {hours && (
+            <span>
+              <Icon name="clock" />
+              {hours}
+            </span>
+          )}
+          {managerUrl && (
+            <a
+              href={managerUrl}
+              className="button button-secondary"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Icon name="chat" />
+              Связаться
+            </a>
+          )}
+        </div>
+        <div className="header-mobile-actions">
+          <FavoritesLink />
+          <MobileMenu managerUrl={managerUrl} />
+        </div>
+      </div>
+      <div className="header-nav-bar">
+        <div className="container header-nav">
+          <PrimaryNavigation />
+          <Link href="/catalog#search" className="header-search-link">
+            <Icon name="search" />
+            Поиск мебели…
+          </Link>
+          <FavoritesLink />
+        </div>
       </div>
     </header>
   );

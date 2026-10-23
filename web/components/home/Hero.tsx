@@ -1,55 +1,67 @@
+import Image from "next/image";
 import Link from "next/link";
-import type { Product } from "@/types/api";
+import { Icon } from "@/components/ui/Icon";
 import { SearchForm } from "@/features/search/SearchForm";
-import { ProductImage } from "@/components/products/ProductImage";
-import { productHref } from "@/lib/format";
 
-export function Hero({ product }: { product?: Product }) {
+export function Hero() {
   return (
-    <section className="hero container">
-      <div className="hero-copy">
-        <span className="eyebrow">Миц Мебель · пространство для жизни</span>
-        <h1>
-          Ваш дом.
-          <br />
-          <em>Ваш характер.</em>
-        </h1>
-        <p className="hero-description">
-          Мебель, в которой удобно жить. Найдём ваш вариант по модели, артикулу,
-          описанию или фотографии.
-        </p>
-        <SearchForm />
-        <div className="hero-bottom">
-          <span>Кухни · Диваны · Шкафы · Спальни</span>
-          <Link href="/catalog">Весь каталог ↗</Link>
+    <>
+      <section className="hero">
+        <div className="container hero-inner">
+          <div className="hero-copy">
+            <span className="eyebrow">Мебель для дома</span>
+            <h1>
+              Стильная мебель
+              <br />
+              для вашего дома
+            </h1>
+            <p>
+              Подберём мебель под ваш интерьер,
+              <br className="desktop-break" /> размеры и бюджет.
+            </p>
+            <div className="button-row">
+              <Link href="/catalog" className="button">
+                Смотреть каталог
+                <Icon name="arrow" />
+              </Link>
+              <Link href="#home-search" className="button button-secondary">
+                <Icon name="filters" />
+                Подобрать мебель
+              </Link>
+            </div>
+            <div className="hero-features">
+              <span>
+                <Icon name="grid" />
+                Для каждой комнаты
+              </span>
+              <span>
+                <Icon name="dimensions" />
+                Под ваши размеры
+              </span>
+              <span>
+                <Icon name="camera" />
+                Поиск по фото
+              </span>
+            </div>
+          </div>
+          <div className="hero-image">
+            <Image
+              src="/images/hero-main.webp"
+              alt="Светлая гостиная с мягким диваном в тёплых оттенках"
+              fill
+              sizes="(max-width: 767px) 100vw, 55vw"
+              preload
+            />
+          </div>
         </div>
-      </div>
-      <div className="hero-art">
-        <div className="hero-image">
-          <ProductImage
-            src={product?.photos[0]}
-            name={product?.name ?? "Мебель для вашего дома"}
-            eager
-          />
+      </section>
+      <section className="container hero-search" id="home-search">
+        <div>
+          <h2>Найдём мебель по модели, артикулу или описанию</h2>
+          <p>Расскажите, что ищете — учтём ваши пожелания.</p>
         </div>
-        <span className="hero-stamp">
-          Создайте
-          <br />
-          свой уют
-        </span>
-        {product && (
-          <Link href={productHref(product.id)} className="hero-product">
-            <span>
-              <small>{product.category}</small>
-              <strong>{product.name}</strong>
-            </span>
-            <span aria-hidden="true">↗</span>
-          </Link>
-        )}
-        <span className="hero-art-caption">
-          Вещи, которые становятся частью вашей жизни.
-        </span>
-      </div>
-    </section>
+        <SearchForm label="Главный поиск мебели" />
+      </section>
+    </>
   );
 }

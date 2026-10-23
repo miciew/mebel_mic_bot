@@ -23,7 +23,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <a href="#main" className="skip-link">
             Перейти к содержимому
           </a>
-          <SiteHeader />
+          <SiteHeader
+            managerUrl={config.managerUrl}
+            address={config.address}
+            hours={config.hours}
+          />
           <main id="main">{children}</main>
           <SiteFooter
             managerUrl={config.managerUrl}

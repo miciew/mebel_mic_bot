@@ -15,20 +15,16 @@ export function ProductCard({ product }: { product: Product }) {
           href={productHref(product.id)}
           aria-label={`Открыть ${product.name || product.id}`}
         >
-          <ProductImage
-            key={image ?? "empty"}
-            src={image}
-            name={product.name}
-          />
+          <ProductImage src={image} name={product.name} />
         </Link>
         {product.hit && <span className="hit-badge">Хит</span>}
         <FavoriteButton id={product.id} name={product.name} />
       </div>
       <div className="product-info">
-        <p className="eyebrow">
+        <span className="product-category">
           {product.category || "Мебель"}
-          {product.availability && <span>{product.availability}</span>}
-        </p>
+          {product.subcategory ? ` · ${product.subcategory}` : ""}
+        </span>
         <h3>
           <Link href={productHref(product.id)}>
             {product.name || product.id}
@@ -39,11 +35,16 @@ export function ProductCard({ product }: { product: Product }) {
             .filter(Boolean)
             .join(" · ") || `Артикул ${product.id}`}
         </p>
-        <p
-          className={`price ${product.price === null ? "price-on-request" : ""}`}
-        >
-          {formatPrice(product.price)}
-        </p>
+        <div className="product-card-bottom">
+          <p
+            className={`price ${product.price === null ? "price-on-request" : ""}`}
+          >
+            {formatPrice(product.price)}
+          </p>
+          {product.availability && (
+            <span className="availability">{product.availability}</span>
+          )}
+        </div>
       </div>
     </article>
   );

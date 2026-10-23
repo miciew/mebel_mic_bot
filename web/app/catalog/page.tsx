@@ -93,7 +93,6 @@ export default async function CatalogPage({
         <span>{q || photoMode ? "Поиск" : "Каталог"}</span>
       </nav>
       <div className="page-heading" id="search">
-        <span className="eyebrow">Найдите своё</span>
         <h1>{q || photoMode ? "Поиск мебели" : "Каталог мебели"}</h1>
         <p>От любимой модели до точного размера — всё в одном месте.</p>
       </div>
