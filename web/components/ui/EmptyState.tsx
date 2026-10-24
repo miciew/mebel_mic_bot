@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "./Icon";
 export function EmptyState({
   title,
   description,
@@ -13,7 +14,7 @@ export function EmptyState({
   return (
     <div className="empty-state">
       <span className="empty-mark" aria-hidden="true">
-        ◇
+        <Icon name="search" />
       </span>
       <h2>{title}</h2>
       {description && <p>{description}</p>}

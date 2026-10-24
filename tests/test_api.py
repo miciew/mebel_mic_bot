@@ -110,6 +110,28 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 404)
             self.assertEqual(response.json()["error"]["code"], "PRODUCT_NOT_FOUND")
 
+    def test_summary_attributes_are_shared_by_feed_details_and_search(self):
+        settings = CardSettings(("Размер", "Цвет", "Материал", "Опт цена"), (), ("Материал",))
+        with patch("services.card_settings._settings", settings):
+            feed = self.get("/api/products").json()["items"][0]
+            detail = self.get("/api/products/00125").json()
+            search = self.get("/api/search", q="00125").json()["items"][0]
+        for item in (feed, detail, search):
+            self.assertEqual(item["summary_attributes"], [
+                {"label": "Размер", "value": "220x60x90 см"},
+                {"label": "Цвет", "value": "белый, дуб"},
+            ])
+
+    def test_summary_change_expires_cursor_but_private_selection_does_not(self):
+        with patch("services.card_settings._settings", CardSettings(("Цвет",), (), ())):
+            cursor = self.get("/api/products", limit=1).json()["next_cursor"]
+        with patch("services.card_settings._settings", CardSettings(("Цвет", "Опт цена", "API_KEY"), (), ())):
+            self.assertEqual(self.get("/api/products", limit=1, cursor=cursor).status_code, 200)
+        with patch("services.card_settings._settings", CardSettings(("Цвет", "Размер"), (), ())):
+            response = self.get("/api/products", limit=1, cursor=cursor)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "CURSOR_EXPIRED")
+
     def test_duplicate_id_returns_conflict(self):
         self.runtime.data = pd.concat([self.frame, self.frame.iloc[[0]]], ignore_index=True)
         response = self.get("/api/products/00125")

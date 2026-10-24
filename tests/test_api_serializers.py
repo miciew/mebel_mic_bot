@@ -76,6 +76,45 @@ class SerializerTests(unittest.TestCase):
                 PublicPolicy().product({"ID": "x"})
         self.assertEqual(error.exception.code, "PUBLIC_SCHEMA_UNAVAILABLE")
 
+    def test_summary_uses_settings_order_aliases_and_normalized_public_values(self):
+        settings = CardSettings(("Материал", "size", "Цвет", "ID", "Артикул", "Механизм"), ("Описание",), ())
+        with patch("services.card_settings._settings", settings):
+            product = PublicPolicy().product({
+                "ID": "00125", "Материал": "МДФ; ЛДСП; МДФ", "Размер": "220x60x90",
+                "Цвет": "БЕЛЫЙ", "Механизм": "дельфин", "Описание": "Не выбрано",
+            })
+        self.assertEqual([item.model_dump() for item in product.summary_attributes], [
+            {"label": "Материал", "value": "МДФ, ЛДСП"},
+            {"label": "Размер", "value": "220x60x90 см"},
+            {"label": "Цвет", "value": "белый"},
+            {"label": "Артикул", "value": "00125"},
+            {"label": "Механизм", "value": "Дельфин / Выкатной"},
+        ])
+
+    def test_summary_never_reads_private_or_unknown_fields(self):
+        class Unreadable:
+            def __str__(self):
+                raise AssertionError("Private field was read")
+        settings = CardSettings(("Опт цена", "Публиковать в канал", "API_KEY", "Цвет", "Размер"), (), ("Цвет",))
+        with patch("services.card_settings._settings", settings):
+            product = PublicPolicy().product({
+                "ID": "x", "Опт цена": Unreadable(), "Публиковать в канал": Unreadable(),
+                "API_KEY": Unreadable(), "Цвет": Unreadable(), "Размер": "200x90 см",
+            })
+        self.assertEqual([item.model_dump() for item in product.summary_attributes], [
+            {"label": "Размер", "value": "200x90 см"},
+        ])
+
+    def test_summary_empty_settings_missing_values_zero_and_false(self):
+        raw = {"ID": "x", "Цена": 0, "Цвет": float("nan"), "Материал": pd.NA, "Хит продаж": "Нет"}
+        self.assertEqual(PublicPolicy().product(raw).summary_attributes, [])
+        for summary in ((), ("Цвет", "Материал", "Цена", "Хит продаж")):
+            with patch("services.card_settings._settings", CardSettings(summary, (), ())):
+                attributes = PublicPolicy().product(raw).summary_attributes
+            self.assertEqual([item.model_dump() for item in attributes], [] if not summary else [
+                {"label": "Цена", "value": "0 ₽"}, {"label": "Хит продаж", "value": "Нет"},
+            ])
+
 
 class PublicRevisionTests(unittest.TestCase):
     def setUp(self):
@@ -170,3 +209,18 @@ class PublicRevisionTests(unittest.TestCase):
 
     def test_input_row_order_is_preserved_as_a_stable_sort_dependency(self):
         self.assertNotEqual(self.revision(), self.revision(self.frame.iloc[[1, 0, 2]]))
+
+    def test_summary_selection_and_order_change_revision(self):
+        with patch("services.card_settings._settings", CardSettings(("Цвет", "Размер"), (), ())):
+            expected = self.revision()
+        with patch("services.card_settings._settings", CardSettings(("Размер", "Цвет"), (), ())):
+            self.assertNotEqual(self.revision(), expected)
+        with patch("services.card_settings._settings", CardSettings(("Цвет",), (), ())):
+            self.assertNotEqual(self.revision(), expected)
+
+    def test_irrelevant_summary_settings_do_not_change_revision(self):
+        with patch("services.card_settings._settings", CardSettings(("Цвет",), (), ("Описание",))):
+            expected = self.revision()
+        settings = CardSettings((" цвет ", "Цвет", "Описание", "Опт цена", "Неизвестная колонка"), (), ("Описание",))
+        with patch("services.card_settings._settings", settings):
+            self.assertEqual(self.revision(), expected)

@@ -1,3 +1,7 @@
+export interface SummaryAttribute {
+  label: string;
+  value: string;
+}
 export interface Product {
   id: string;
   name: string;
@@ -17,6 +21,7 @@ export interface Product {
   photos: string[];
   mechanism: string;
   hit: boolean | null;
+  summary_attributes?: SummaryAttribute[];
 }
 export interface ProductFeed {
   items: Product[];

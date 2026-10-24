@@ -37,6 +37,7 @@ export default defineConfig({
         NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8011",
         API_INTERNAL_BASE_URL: "http://127.0.0.1:8011",
         NEXT_TELEMETRY_DISABLED: "1",
+        WEB_OUTPUT_DIR: ".next-e2e",
       },
     },
   ],

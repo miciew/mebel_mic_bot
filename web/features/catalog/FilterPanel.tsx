@@ -2,10 +2,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import type { CatalogParams, FilterOptions } from "@/types/api";
+import type { CatalogParams } from "@/types/api";
 import { DimensionFilters } from "./DimensionFilters";
+import { FilterSelect } from "./FilterSelect";
 import { buildCatalogQuery, parseCatalogSearchParams } from "./query";
 import { useFilterOptions } from "./useFilterOptions";
+import { Icon } from "@/components/ui/Icon";
 
 const selects = [
   ["category", "Категория", "categories"],
@@ -44,10 +46,7 @@ export function FilterPanel({
   return (
     <form className="filters-form" onSubmit={apply}>
       <div className="filter-heading">
-        <h2>Подобрать мебель</h2>
-        <Link href="/catalog" onClick={close}>
-          Сбросить
-        </Link>
+        <h2>Фильтры</h2>
       </div>
       {!options && !error && (
         <p role="status" className="field-hint">
@@ -60,29 +59,26 @@ export function FilterPanel({
         </p>
       )}
       {selects.map(([key, label, facet]) => (
-        <label className="field" key={key}>
-          {label}
-          <select
-            name={key}
-            defaultValue={filters[key] ?? ""}
-            aria-label={label}
-          >
-            <option value="">Все варианты</option>
-            {filters[key] &&
-              !(
-                options?.[facet] as FilterOptions[typeof facet] | undefined
-              )?.some((item) => item.value === filters[key]) && (
-                <option value={filters[key]}>{filters[key]}</option>
-              )}
-            {options?.[facet].map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.value} · {item.count}
-              </option>
-            ))}
-          </select>
-        </label>
+        <details
+          className="filter-section"
+          key={key}
+          open={key === "category" || !!filters[key]}
+        >
+          <summary>
+            {label}
+            <Icon name="chevron" />
+          </summary>
+          <div className="field">
+            <FilterSelect
+              name={key}
+              label={label}
+              defaultValue={filters[key] ?? ""}
+              options={options?.[facet]}
+            />
+          </div>
+        </details>
       ))}
-      <fieldset>
+      <fieldset className="price-fieldset">
         <legend>Цена, ₽</legend>
         <div className="range-inputs">
           <label>
@@ -114,7 +110,10 @@ export function FilterPanel({
         className="dimension-details"
         open={Object.keys(filters).some((key) => key.endsWith("_cm"))}
       >
-        <summary>Размеры</summary>
+        <summary>
+          Размеры
+          <Icon name="chevron" />
+        </summary>
         <DimensionFilters filters={filters} />
       </details>
       <label className="checkbox-field">
@@ -131,9 +130,14 @@ export function FilterPanel({
           {invalid}
         </p>
       )}
-      <button className="button" type="submit">
-        Показать товары <span aria-hidden="true">→</span>
-      </button>
+      <div className="filter-actions">
+        <button className="button" type="submit">
+          Показать товары <Icon name="arrow" />
+        </button>
+        <Link href="/catalog" onClick={close} className="filter-reset">
+          Сбросить всё
+        </Link>
+      </div>
     </form>
   );
 }

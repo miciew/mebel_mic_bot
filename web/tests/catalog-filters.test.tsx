@@ -17,15 +17,11 @@ describe("Catalog filters", () => {
         ),
     );
     render(<FilterPanel filters={{}} />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Категория" }));
     await waitFor(() =>
-      expect(
-        screen.getByRole("option", { name: "Шкаф · 1" }),
-      ).toBeInTheDocument(),
+      expect(screen.getByRole("option", { name: "Шкаф 1 шт" })).toBeInTheDocument(),
     );
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Категория" }),
-      "Шкаф",
-    );
+    await userEvent.click(screen.getByRole("option", { name: "Шкаф 1 шт" }));
     await userEvent.click(screen.getByText("Размеры", { selector: "summary" }));
     await userEvent.type(screen.getByLabelText("Ширина от"), "120");
     await userEvent.type(screen.getByLabelText("Ширина до"), "180");

@@ -1,5 +1,6 @@
 "use client";
 import { useFavorites } from "./useFavorites";
+import { Icon } from "@/components/ui/Icon";
 
 export function FavoriteButton({
   id,
@@ -24,7 +25,7 @@ export function FavoriteButton({
         toggle(id);
       }}
     >
-      <span aria-hidden="true">{selected ? "♥" : "♡"}</span>
+      <Icon name="heart" fill={selected ? "currentColor" : "none"} />
       {large && <span>{selected ? "В избранном" : "В избранное"}</span>}
     </button>
   );

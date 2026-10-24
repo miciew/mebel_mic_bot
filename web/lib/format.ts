@@ -10,3 +10,8 @@ export function formatPrice(price: number | null) {
 export function productHref(id: string) {
   return `/catalog/${encodeURIComponent(id)}`;
 }
+
+export function formatProductCount(count: number) {
+  const form = new Intl.PluralRules("ru-RU").select(count);
+  return `${count} ${form === "one" ? "товар" : form === "few" ? "товара" : "товаров"}`;
+}

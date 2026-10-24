@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { MAX_PHOTO_BYTES } from "@/lib/api/photo-search";
 import { usePhotoState } from "./SearchProvider";
+import { Icon } from "@/components/ui/Icon";
 
 export function PhotoUpload() {
   const { photo, setPhoto } = usePhotoState();
@@ -86,7 +87,7 @@ export function PhotoUpload() {
         ) : (
           <>
             <span className="camera-symbol" aria-hidden="true">
-              ▣
+              <Icon name="camera" />
             </span>
             <p>
               Перетащите фотографию сюда

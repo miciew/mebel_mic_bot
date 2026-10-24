@@ -8,9 +8,8 @@ export default function FavoritesPage() {
   return (
     <div className="container page-content">
       <div className="page-heading">
-        <span className="eyebrow">Ваш личный выбор</span>
         <h1>Избранное</h1>
-        <p>Сохраняйте то, что понравилось. К выбору всегда можно вернуться.</p>
+        <p>Сохранённые товары</p>
       </div>
       <FavoritesView />
     </div>

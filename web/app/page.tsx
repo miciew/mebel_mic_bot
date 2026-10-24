@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { getProducts } from "@/lib/api/products";
-import { getCategories } from "@/lib/api/filters";
+import { navigationCategories } from "@/lib/navigation-categories";
 import { siteConfig } from "@/lib/site-config";
 import { Hero } from "@/components/home/Hero";
 import { Categories } from "@/components/home/Categories";
 import { Hits } from "@/components/home/Hits";
+import { Benefits } from "@/components/home/Benefits";
 import { HelpSection } from "@/components/home/HelpSection";
 import { ContactCTA } from "@/components/home/ContactCTA";
 
@@ -14,18 +15,23 @@ export function generateMetadata(): Metadata {
   return { alternates: origin ? { canonical: origin } : undefined };
 }
 export default async function HomePage() {
-  const [categories, hits, selection] = await Promise.all([
-    getCategories().catch(() => []),
+  const [categories, hits] = await Promise.all([
+    navigationCategories(),
     getProducts({ hit: true, limit: 4 }).catch(() => null),
-    getProducts({ limit: 1 }).catch(() => null),
   ]);
+  const config = siteConfig();
   return (
     <>
-      <Hero product={hits?.items[0] ?? selection?.items[0]} />
+      <Hero />
       <Categories items={categories} />
+      <Benefits />
       <Hits items={hits?.items ?? []} />
       <HelpSection />
-      <ContactCTA managerUrl={siteConfig().managerUrl} />
+      <ContactCTA
+        managerUrl={config.managerUrl}
+        address={config.address}
+        hours={config.hours}
+      />
     </>
   );
 }

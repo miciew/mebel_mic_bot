@@ -281,6 +281,10 @@ Telegram-бот продолжает использовать handlers/ и keybo
 
 Навигация frontend: `web/app/` — страницы и SEO; `web/components/` — оформление и карточки; `web/features/catalog/` — URL/фильтры/infinite scroll; `web/features/search/` — текст, фото, preview и уточнения; `web/features/favorites/` — localStorage только с ID; `web/lib/api/` — единый HTTP-клиент; `web/types/api.ts` — публичные типы. Поисковых parser на TypeScript нет.
 
+Редизайн v2: `web/styles/` — CSS tokens и стили разделов, `web/public/images/` — девять предоставленных WEBP, `web/lib/category-assets.ts` — только сопоставление изображений и названий для представления категорий. `Product.photos` остаётся единственным источником товарных фото. Навигация и адаптивный dialog находятся в `web/components/layout/` и `web/components/ui/Drawer.tsx`. Подробности и перечень файлов — [docs/web-redesign-v2.md](docs/web-redesign-v2.md). Backend и функциональная логика при редизайне не меняются.
+
+Уточнение по утверждённому mockup: [docs/web-reference-match.md](docs/web-reference-match.md), исходник и снимок реализации — `docs/design/`. `web/lib/navigation-categories.ts` повторно использует запрос категорий в пределах одного серверного рендера для главной и footer. В `SearchForm` есть только варианты оформления `default`, `inline`, `nav`; обработчики поиска общие. Шесть основных визуальных групп не создают объединённых фильтров API.
+
 | Задача сайта | Что использовать | Что добавить |
 | --- | --- | --- |
 | Каталог, категории, фильтры | `/api/products`, `/api/categories`, `/api/filters`, `web/features/catalog/` | Дальнейшее развитие UX |

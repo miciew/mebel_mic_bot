@@ -10,7 +10,9 @@ import { Drawer } from "@/components/ui/Drawer";
 import { useIntersectionObserver } from "@/hooks/useIntersectionObserver";
 import { useCatalogFeed } from "./useCatalogFeed";
 import { FilterPanel } from "./FilterPanel";
-import { buildCatalogQuery, filterCaption, sorts } from "./query";
+import { buildCatalogQuery, sorts } from "./query";
+import { ActiveFilters } from "./ActiveFilters";
+import { Icon } from "@/components/ui/Icon";
 
 export function CatalogView({
   filters,
@@ -43,7 +45,7 @@ export function CatalogView({
             type="button"
             onClick={() => setDrawer(true)}
           >
-            Фильтры
+            <Icon name="filters" /> Фильтры
           </button>
           <label className="sort-control">
             <span className="sr-only">Сортировка</span>
@@ -63,15 +65,7 @@ export function CatalogView({
             </select>
           </label>
         </div>
-        {!!Object.keys(filters).filter((key) => key !== "sort").length && (
-          <div className="active-filters" aria-label="Выбранные параметры">
-            {Object.entries(filters)
-              .filter(([key]) => key !== "sort" && key !== "limit")
-              .map(([key, value]) => (
-                <span key={key}>{filterCaption(key, value)}</span>
-              ))}
-          </div>
-        )}
+        <ActiveFilters filters={filters} />
         {feed.notice && (
           <p className="catalog-notice" role="status">
             {feed.notice}
@@ -89,6 +83,12 @@ export function CatalogView({
           />
         )}
         <div ref={target} className="scroll-sentinel" />
+        {!feed.has_more &&
+          !feed.loading &&
+          !feed.error &&
+          feed.items.length > 0 && (
+            <p className="feed-end">Вы посмотрели все товары</p>
+          )}
         {feed.has_more && !feed.error && (
           <div className="load-more">
             <button
