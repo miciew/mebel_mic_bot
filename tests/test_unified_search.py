@@ -23,6 +23,20 @@ def kitchens():
     ])
 
 
+def wardrobes():
+    return pd.DataFrame([
+        {"ID": identifier, "Название": name, "Категория": "Шкаф", "Подкатегория": subcategory,
+         "Цвет": color, "Цена": 40000 + index * 1000, "Фото": ""}
+        for index, (identifier, name, subcategory, color) in enumerate([
+            ("MIC00011", "Шкаф 6 дв", "6 дв", "Серый"),
+            ("MIC00012", "Анна 2", "6 дв", "Белый"),
+            ("MIC00013", "Мария", "6 дв", "Белый"),
+            ("MIC00014", "Шкаф 3 дв", "3 дв", "Белый"),
+            ("MIC00015", "Анна 2", "3 дв", "Белый"),
+        ])
+    ])
+
+
 class UnifiedServiceTests(unittest.TestCase):
     def setUp(self):
         self.products = kitchens()
@@ -90,6 +104,51 @@ class UnifiedServiceTests(unittest.TestCase):
         self.assertEqual(request.params["name"], "анна2")
         self.assertNotIn("ids", request.params)
 
+    def test_category_and_subcategory_named_product_does_not_become_model(self):
+        products = wardrobes()
+        with patch.object(catalog, "CATALOG_CACHE", products):
+            for text in ("шкаф 6 дв", "шкаф 6дв", "шкафы 6 дв", "6 дв шкаф"):
+                with self.subTest(text=text):
+                    request = parse_search_request(products, text, allow_llm=False)
+                    self.assertFalse(request.ambiguous_name)
+                    self.assertNotIn("name", request.params)
+                    self.assertEqual(request.params["category"], "шкаф")
+                    self.assertEqual(request.params["sub_category"], "6 дв")
+                    self.assertEqual({p["ID"] for p in execute_search(products, request.params).products},
+                                     {"MIC00011", "MIC00012", "MIC00013"})
+
+    def test_category_subcategory_keeps_color_price_and_real_numbered_model(self):
+        products = wardrobes()
+        with patch.object(catalog, "CATALOG_CACHE", products):
+            cases = [
+                ("шкаф 6 дв белый до 41500", None, {"MIC00012"}),
+                ("шкаф 6 дв Анна 2", "анна 2", {"MIC00012"}),
+                ("шкаф 3 дв", None, {"MIC00014", "MIC00015"}),
+            ]
+            for text, model, expected in cases:
+                with self.subTest(text=text):
+                    request = parse_search_request(products, text, allow_llm=False)
+                    self.assertEqual(request.params.get("name"), model)
+                    self.assertEqual(request.params["category"], "шкаф")
+                    self.assertEqual({p["ID"] for p in execute_search(products, request.params).products}, expected)
+
+    def test_category_subcategory_still_obeys_configured_limit(self):
+        products = wardrobes()
+        with (patch.object(catalog, "CATALOG_CACHE", products),
+              patch("services.card_settings._search_limit", 2)):
+            request = parse_search_request(products, "шкаф 6 дв", allow_llm=False)
+            self.assertEqual([p["ID"] for p in execute_search(products, request.params).products],
+                             ["MIC00011", "MIC00012"])
+
+    def test_other_category_subcategory_names_also_select_attributes(self):
+        self.products.loc[0, "Название"] = "Кухня прямая"
+        for text in ("кухня прямая", "прямая кухня"):
+            with self.subTest(text=text):
+                request = parse_search_request(self.products, text, allow_llm=False)
+                self.assertNotIn("name", request.params)
+                self.assertEqual(request.params["category"], "кухня")
+                self.assertEqual(request.params["sub_category"], "прямой")
+
     def test_missing_column_cannot_satisfy_explicit_color(self):
         result = execute_search(self.products.drop(columns="Цвет"), {"name": "анна", "color": "белый"})
         self.assertEqual(result.products, [])
@@ -129,6 +188,17 @@ class UnifiedJourneys(unittest.IsolatedAsyncioTestCase):
     send = audit.CustomerJourneys.send
     click = audit.CustomerJourneys.click
     replies = audit.CustomerJourneys.replies
+
+    async def test_wardrobe_subcategory_reaches_dialog_and_results(self):
+        catalog.CATALOG_CACHE = wardrobes()
+        await self.send("шкаф 6 дв")
+        query = conversation.get_session(1)["query"]
+        self.assertNotIn("name", query)
+        self.assertEqual(query["category"], "шкаф")
+        self.assertEqual(query["sub_category"], "6 дв")
+        await self.send(SHOW_RESULTS)
+        self.assertEqual({p["ID"] for p in conversation.get_search_results(1)},
+                         {"MIC00011", "MIC00012", "MIC00013"})
 
     async def test_compact_corner_ranges_reach_the_real_dialog_and_results(self):
         products = kitchens()

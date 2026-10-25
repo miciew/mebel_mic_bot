@@ -7,7 +7,7 @@ import pandas as pd
 from services.dictionaries import CATEGORY_ALIASES, SUBCATEGORY_ALIASES, COLOR_ALIASES, MATERIAL_ALIASES
 from services.dimensions import parse_dimension_constraints
 from services.id_search import search_by_ids
-from services.name_search import normalize_name, search_by_name, _factory_names
+from services.name_search import normalize_name, search_by_name, _factory_names, _aliases
 from services.query_parser import parse_query
 from services.search import filter_products, sort_products
 from services.card_settings import get_search_limit
@@ -45,6 +45,14 @@ def _model_names(catalog):
     """Полные названия и названия без префикса категории/номера варианта."""
     aliases = set(CATEGORY_ALIASES)
     aliases.update(alias for values in SUBCATEGORY_ALIASES.values() for alias in values)
+    categories, subcategories = _aliases(catalog)
+    # «Шкаф 6 дв» и его сокращение «6 дв» описывают подбор, даже если так назван товар.
+    attribute_names = set(subcategories)
+    for subcategory, choices in subcategories.items():
+        for category_alias, category in categories.items():
+            if any(subcategory_category == category for subcategory_category, _ in choices):
+                attribute_names.add(f"{category_alias} {subcategory}")
+                attribute_names.add(f"{subcategory} {category_alias}")
     names = set()
     for value in catalog.get("Название", []):
         name = normalize_name(value)
@@ -61,7 +69,7 @@ def _model_names(catalog):
             base = re.sub(r"\s+\d+$", "", core)
             if base:
                 names.add(base)
-    return names
+    return names - attribute_names
 
 
 def _identifiers(catalog, text):
