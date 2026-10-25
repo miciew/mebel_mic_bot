@@ -1,6 +1,6 @@
 
 from hashlib import sha256
-from keyboards.main_menu import SHOW_RESULTS, NEW_SEARCH
+from keyboards.main_menu import SHOW_RESULTS, NEW_SEARCH, FAVORITES
 
 from aiogram.types import (
     ReplyKeyboardMarkup,
@@ -16,6 +16,7 @@ def no_results_keyboard():
         keyboard=[
             [KeyboardButton(text=RETRY_ANSWER),
              KeyboardButton(text=RESTART_SEARCH)],
+            [KeyboardButton(text=FAVORITES)],
         ],
         resize_keyboard=True,
         is_persistent=True,
@@ -46,6 +47,7 @@ def make_keyboard(buttons, *, first_button_full_width=False):
         rows.append(row)
 
     rows.append([KeyboardButton(text=SHOW_RESULTS)])
+    rows.append([KeyboardButton(text=FAVORITES)])
     rows.append([
         KeyboardButton(text="⬅ Назад")
     ])
@@ -89,7 +91,27 @@ def product_callback_id(product_id):
     return value
 
 
-def product_keyboard(product_id, index=0, total=1, *, whatsapp_url):
+def product_action_rows(product_id, *, admin=False, favorite=False, personal=True):
+    token = product_callback_id(product_id)
+    rows = []
+    if personal:
+        action = "remove" if favorite else "add"
+        rows.append([
+            InlineKeyboardButton(text="❤️ Убрать из избранного" if favorite else "🤍 В избранное",
+                                 callback_data=f"fav:{action}:{token}"),
+        ])
+    if admin and personal:
+        rows.extend([
+            [InlineKeyboardButton(text="📷 Добавить фото", callback_data=f"adm:media:{token}"),
+             InlineKeyboardButton(text="⭐ Главное фото", callback_data=f"adm:main:{token}")],
+            [InlineKeyboardButton(text="✏️ Изменить товар", callback_data=f"adm:edit:{token}")],
+        ])
+    return rows
+
+
+def product_keyboard(product_id, index=0, total=1, *, whatsapp_url, admin=False,
+                     favorite=False, personal=True, view="search"):
+    actions = product_action_rows(product_id, admin=admin, favorite=favorite, personal=personal)
     product_id = product_callback_id(product_id)
 
     return InlineKeyboardMarkup(
@@ -101,14 +123,14 @@ def product_keyboard(product_id, index=0, total=1, *, whatsapp_url):
                 ),
                 InlineKeyboardButton(
                     text="ℹ️ Подробнее",
-                    callback_data=f"product:details:{product_id}"
+                    callback_data=f"fav:details:{product_id}" if view == "favorites" else f"product:details:{product_id}"
                 )
 
             ],
             [
                 InlineKeyboardButton(
                     text="⬅️ Предыдущий",
-                    callback_data=f"product:prev:{index}"
+                    callback_data=f"fav:page:{(index - 1) % total}" if view == "favorites" else f"product:prev:{index}"
                 ),
                 InlineKeyboardButton(
                     text=f"{index+1}/{total}",
@@ -116,9 +138,10 @@ def product_keyboard(product_id, index=0, total=1, *, whatsapp_url):
                 ),
                 InlineKeyboardButton(
                     text="➡️ Следующий",
-                    callback_data=f"product:next:{index}"
+                    callback_data=f"fav:page:{(index + 1) % total}" if view == "favorites" else f"product:next:{index}"
                 )
             ],
+            *actions,
             [
                 InlineKeyboardButton(
                     text="🔄 Новый поиск",

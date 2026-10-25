@@ -79,6 +79,7 @@ GOOGLE_SERVICE_ACCOUNT_FILE = os.getenv(
 )
 PUBLICATION_DATA_SHEET = os.getenv("PUBLICATION_DATA_SHEET", "Данные")
 PRODUCT_DRAFTS_DB_PATH = Path(os.getenv("PRODUCT_DRAFTS_DB_PATH", str(PROJECT_DIR / "data/product_drafts.db")))
+FAVORITES_DB_PATH = Path(os.getenv("FAVORITES_DB_PATH", str(PROJECT_DIR / "data/favorites.db")))
 DROPBOX_APP_KEY = os.getenv("DROPBOX_APP_KEY", "")
 DROPBOX_APP_SECRET = os.getenv("DROPBOX_APP_SECRET", "")
 DROPBOX_REFRESH_TOKEN = os.getenv("DROPBOX_REFRESH_TOKEN", "")
