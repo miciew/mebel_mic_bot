@@ -17,6 +17,7 @@ NAME_SEARCH = "🔎 Поиск по названию"
 ID_SEARCH = "🔢 Поиск по ID"
 SHOW_RESULTS = "📋 Показать варианты"
 NEW_SEARCH = "🔄 Новый поиск"
+FAVORITES = "⭐ Избранное"
 
 search_menu = ReplyKeyboardMarkup(
     keyboard=[
@@ -42,6 +43,9 @@ main_menu=ReplyKeyboardMarkup(
         ],
         [
             KeyboardButton(text = ITEM_MENU_MANAGER)
+        ],
+        [
+            KeyboardButton(text=FAVORITES)
         ]
     ],
     resize_keyboard = True,

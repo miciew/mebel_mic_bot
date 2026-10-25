@@ -17,6 +17,9 @@ from services.publication_store import PublicationStore
 from handlers.add_product import router as add_product_router
 from handlers.add_media import router as add_media_router
 from handlers.edit_product import router as edit_product_router
+from handlers.product_actions import router as product_actions_router
+from handlers.favorites import router as favorites_router
+from services.favorites import configure_favorites
 from services.product_editing import ProductEditing
 from services.product_edit_drafts import ProductEditDrafts
 from services.media_addition import MediaAddition
@@ -26,7 +29,7 @@ from services.product_drafts import ProductDrafts
 from services.product_sheets import ProductSheets
 from services.dropbox_storage import DropboxStorage
 from config import (PRODUCT_DRAFTS_DB_PATH, DROPBOX_APP_KEY, DROPBOX_APP_SECRET,
-                    DROPBOX_REFRESH_TOKEN, DROPBOX_ACCESS_TOKEN)
+                    DROPBOX_REFRESH_TOKEN, DROPBOX_ACCESS_TOKEN, FAVORITES_DB_PATH)
 
 from handlers.start import router as start_router
 from handlers.menu import router as menu_router
@@ -113,6 +116,7 @@ async def main():
     bot = Bot(BOT_TOKEN)
 
     dp = Dispatcher()
+    configure_favorites(FAVORITES_DB_PATH)
     photo_search = PhotoSearch.from_config(get_catalog)
     dp["photo_search"] = photo_search
     publisher = ChannelPublisher(
@@ -138,6 +142,8 @@ async def main():
     # dp.update.middleware(ErrorResetMiddleware())
 
     # Порядок подключения важен
+    dp.include_router(favorites_router)
+    dp.include_router(product_actions_router)
     dp.include_router(edit_product_router)
     dp.include_router(add_media_router)
     dp.include_router(add_product_router)

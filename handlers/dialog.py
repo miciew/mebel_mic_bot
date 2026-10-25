@@ -1,6 +1,11 @@
 from urllib.parse import quote
 from copy import deepcopy
 import re
+import logging
+import sqlite3
+
+from config import is_admin
+from services.favorites import get_favorites_store
 
 from services.catalog import catalog_refresh_loop, get_catalog
 from services.search import search, get_next_question, filter_for_question, auto_select_subcategory
@@ -70,6 +75,7 @@ from keyboards.dynamic import (
     make_keyboard,
     product_keyboard,
     product_callback_id,
+    product_action_rows,
     no_results_keyboard,
     RETRY_ANSWER,
     RESTART_SEARCH,
@@ -612,7 +618,7 @@ async def answer_product_callback(callback: CallbackQuery, text=None, *, show_al
     except TelegramBadRequest as error:
         if "query is too old and response timeout expired or query id is invalid" not in error.message.lower():
             raise
-        if text:
+        if text and isinstance(callback.message, Message):
             await callback.message.answer(text, parse_mode=None)
 
 
@@ -725,12 +731,26 @@ def product_whatsapp_url(product):
     return f"https://wa.me/{phone}?text={quote(whatsapp_text, safe='')}"
 
 
+def product_options(product_id, user_id, *, personal):
+    favorite = False
+    store = get_favorites_store()
+    if personal and store is not None:
+        try:
+            favorite = store.contains(user_id, product_id)
+        except sqlite3.Error:
+            logging.getLogger(__name__).exception("Favorites state read failed")
+    return {"admin": personal and is_admin(user_id), "favorite": favorite, "personal": personal}
+
+
 async def send_product(
     target,
     product,
     index=0,
     total=1,
     user_id=None,
+    *,
+    keyboard=None,
+    track_search=True,
 ):
 
 
@@ -751,11 +771,12 @@ async def send_product(
     )
     fits_caption = len(text.encode("utf-16-le")) // 2 <= 1000
 
-    keyboard = product_keyboard(
+    keyboard = keyboard if keyboard is not None else product_keyboard(
         product_id,
         index=index,
         total=total,
         whatsapp_url=product_whatsapp_url(product),
+        **product_options(product_id, user_id, personal=target.chat.type == "private"),
     )
 
     # ------------------------------------------------------
@@ -786,7 +807,8 @@ async def send_product(
                 reply_markup=keyboard if fits_caption else None,
             )
             if fits_caption:
-                remember_product_message(user_id, sent)
+                if track_search:
+                    remember_product_message(user_id, sent)
                 return
 
         except Exception as error:
@@ -797,7 +819,8 @@ async def send_product(
     # ------------------------------------------------------
 
     sent = await send_card_text(target, text, reply_markup=keyboard)
-    remember_product_message(user_id, sent)
+    if track_search:
+        remember_product_message(user_id, sent)
 
 
 # ==========================================================
@@ -918,6 +941,8 @@ async def product_details(
                     url=product_whatsapp_url(product)
                 )
             ],
+            *product_action_rows(get_product_id(product), **product_options(
+                get_product_id(product), user_id, personal=callback.message.chat.type == "private")),
             [
                 InlineKeyboardButton(
                     text="↩️ Вернуться к товарам",

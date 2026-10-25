@@ -1,0 +1,166 @@
+"""Избранное клиента: устойчивые кнопки и актуальный каталог без поисковой сессии."""
+import logging
+import sqlite3
+
+from aiogram import F, Router
+from aiogram.filters import Command
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+
+from keyboards.dynamic import product_action_rows, product_callback_id, product_keyboard
+from keyboards.main_menu import FAVORITES, main_menu
+from services.catalog import get_catalog
+from services.favorites import get_favorites_store
+from services.formatter import format_product_details, get_product_id
+from services.product_detail_media import send_detail_media
+from services.product_lookup import product_from_callback
+from services.text_delivery import send_card_text
+
+router = Router(name="favorites")
+logger = logging.getLogger(__name__)
+UNAVAILABLE = "Избранное временно недоступно. Попробуйте позже."
+
+
+def saved_identifier(store, owner, token):
+    matches = [identifier for identifier in store.identifiers(owner) if product_callback_id(identifier) == token]
+    return matches[0] if len(matches) == 1 else None
+
+
+def unavailable_keyboard(identifier, index, total):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Убрать из избранного", callback_data=f"fav:remove:{product_callback_id(identifier)}")],
+        [InlineKeyboardButton(text="⬅️ Предыдущий", callback_data=f"fav:page:{(index - 1) % total}"),
+         InlineKeyboardButton(text=f"{index + 1}/{total}", callback_data="ignore"),
+         InlineKeyboardButton(text="➡️ Следующий", callback_data=f"fav:page:{(index + 1) % total}")],
+        [InlineKeyboardButton(text="⭐ Избранное", callback_data="fav:list")],
+    ])
+
+
+async def show_favorites(message, owner, index=0):
+    from handlers.dialog import product_options, product_whatsapp_url, send_product
+
+    store = get_favorites_store()
+    if store is None:
+        await message.answer(UNAVAILABLE)
+        return
+    try:
+        identifiers = store.identifiers(owner)
+    except sqlite3.Error:
+        logger.exception("Favorites read failed")
+        await message.answer(UNAVAILABLE)
+        return
+    if not identifiers:
+        await message.answer("В избранном пока пусто. Нажмите «В избранное» под понравившимся товаром.",
+                             reply_markup=main_menu)
+        return
+    index = max(0, min(index, len(identifiers) - 1))
+    identifier = identifiers[index]
+    catalog = get_catalog()
+    if catalog is None or catalog.empty:
+        await message.answer("Каталог временно недоступен. Ваше избранное сохранено; попробуйте позже.")
+        return
+    product = product_from_callback(catalog, product_callback_id(identifier))
+    if product is None:
+        await message.answer(f"Избранное: {index + 1}/{len(identifiers)}\nТовар ID {identifier} сейчас недоступен.\n"
+                             "Он останется в списке, пока вы сами его не уберёте.", parse_mode=None,
+                             reply_markup=unavailable_keyboard(identifier, index, len(identifiers)))
+        return
+    await message.answer(f"⭐ Избранное: {index + 1}/{len(identifiers)}", parse_mode=None)
+    options = product_options(get_product_id(product), owner, personal=True)
+    options["favorite"] = True
+    markup = product_keyboard(get_product_id(product), index, len(identifiers),
+                              whatsapp_url=product_whatsapp_url(product), view="favorites", **options)
+    await send_product(message, product, index, len(identifiers), user_id=owner,
+                       keyboard=markup, track_search=False)
+
+
+@router.message(Command("favorites"))
+@router.message(F.text == FAVORITES)
+async def favorites_menu(message: Message):
+    if not message.from_user or message.chat.type != "private" or message.chat.id != message.from_user.id:
+        await message.answer("Избранное доступно в личном чате с ботом.")
+        return
+    await show_favorites(message, message.from_user.id)
+
+
+@router.callback_query(F.data.startswith("fav:"))
+async def favorites_action(callback: CallbackQuery):
+    from handlers.dialog import answer_product_callback, product_options, product_whatsapp_url
+
+    owner = callback.from_user.id
+    message = callback.message
+    if not isinstance(message, Message) or message.chat.type != "private" or message.chat.id != owner:
+        await answer_product_callback(callback, "Избранное доступно только в личном чате", show_alert=True)
+        return
+    store = get_favorites_store()
+    if store is None:
+        await answer_product_callback(callback, UNAVAILABLE, show_alert=True)
+        return
+    parts = callback.data.split(":", 2)
+    action = parts[1]
+    token = parts[2] if len(parts) == 3 else ""
+    if action in ("list", "page"):
+        try:
+            index = int(token) if action == "page" else 0
+        except ValueError:
+            await answer_product_callback(callback, "Откройте избранное заново", show_alert=True)
+            return
+        await answer_product_callback(callback)
+        await show_favorites(message, owner, index)
+        return
+    if action not in ("add", "remove", "details"):
+        await answer_product_callback(callback, "Неизвестное действие", show_alert=True)
+        return
+    try:
+        if action == "add":
+            product = product_from_callback(get_catalog(), token)
+            if product is None:
+                await answer_product_callback(callback, "Товар недоступен или его ID неоднозначен", show_alert=True)
+                return
+            store.add(owner, get_product_id(product))
+        else:
+            identifier = saved_identifier(store, owner, token)
+            if identifier is None:
+                await answer_product_callback(callback, "Товар уже убран из избранного", show_alert=True)
+                return
+            if action == "remove":
+                store.remove(owner, identifier)
+            else:
+                product = product_from_callback(get_catalog(), product_callback_id(identifier))
+                if product is None:
+                    await answer_product_callback(callback, "Товар сейчас недоступен. Он сохранён в избранном.", show_alert=True)
+                    return
+    except sqlite3.Error:
+        logger.exception("Favorites operation failed")
+        await answer_product_callback(callback, UNAVAILABLE, show_alert=True)
+        return
+    if action == "details":
+        await answer_product_callback(callback)
+        failed = await send_detail_media(message, product)
+        if failed:
+            await message.answer("Не удалось показать некоторые фото или видео. Описание показано ниже.")
+        markup = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="❤️ Оформить заказ", url=product_whatsapp_url(product))],
+            *product_action_rows(get_product_id(product), **product_options(get_product_id(product), owner, personal=True)),
+            [InlineKeyboardButton(text="↩️ Вернуться в избранное", callback_data="fav:list")],
+        ])
+        await send_card_text(message, format_product_details(product, viewer_id=owner), reply_markup=markup)
+        return
+    await answer_product_callback(callback, "Добавлено в избранное" if action == "add" else "Убрано из избранного")
+    # Сохраняем навигацию исходной карточки, в том числе открытой до перезапуска бота.
+    if message.reply_markup:
+        rows = []
+        for row in message.reply_markup.inline_keyboard:
+            buttons = []
+            for button in row:
+                if button.callback_data in (f"fav:add:{token}", f"fav:remove:{token}"):
+                    button = button.model_copy(update={
+                        "text": "❤️ Убрать из избранного" if action == "add" else "🤍 В избранное",
+                        "callback_data": f"fav:{'remove' if action == 'add' else 'add'}:{token}",
+                    })
+                buttons.append(button)
+            rows.append(buttons)
+        try:
+            await message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        except Exception as error:
+            # Запись уже подтверждена: сбой обновления старой кнопки не теряет избранное.
+            logger.warning("Favorites button refresh failed: %s", type(error).__name__)
