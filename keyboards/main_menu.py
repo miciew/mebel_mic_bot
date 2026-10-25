@@ -22,6 +22,7 @@ FAVORITES = "⭐ Избранное"
 search_menu = ReplyKeyboardMarkup(
     keyboard=[
         [KeyboardButton(text=SHOW_RESULTS)],
+        [KeyboardButton(text=FAVORITES)],
         [KeyboardButton(text=NEW_SEARCH), KeyboardButton(text="🏠 Главное меню")],
     ],
     resize_keyboard=True,

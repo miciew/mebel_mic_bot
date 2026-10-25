@@ -31,7 +31,6 @@ def unavailable_keyboard(identifier, index, total):
         [InlineKeyboardButton(text="⬅️ Предыдущий", callback_data=f"fav:page:{(index - 1) % total}"),
          InlineKeyboardButton(text=f"{index + 1}/{total}", callback_data="ignore"),
          InlineKeyboardButton(text="➡️ Следующий", callback_data=f"fav:page:{(index + 1) % total}")],
-        [InlineKeyboardButton(text="⭐ Избранное", callback_data="fav:list")],
     ])
 
 
