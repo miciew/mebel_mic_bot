@@ -12,6 +12,7 @@ import pandas as pd
 
 from services import cache
 from services.colors import normalize_colors
+from services.diagnostics import BotDiagnostics
 from services.formatter import format_product, get_product_id
 from keyboards.dynamic import product_callback_id
 from test_no_results_dialog import load_functions
@@ -29,6 +30,7 @@ class CatalogRefreshTests(unittest.IsolatedAsyncioTestCase):
             "SHEETS_TIMEOUT": 10, "DOC_SHEETS_URL": "catalog",
             "QUESTIONS_SHEETS_URL": "questions", "print": lambda *args: None,
             "_catalog_listeners": [],
+            "bot_diagnostics": BotDiagnostics(),
             "refresh_card_settings_async": AsyncMock(),
             "normalize_colors": normalize_colors,
             "time": Mock(monotonic=time.monotonic),

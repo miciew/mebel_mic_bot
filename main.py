@@ -21,6 +21,8 @@ from handlers.product_actions import router as product_actions_router
 from handlers.favorites import router as favorites_router
 from handlers.catalog_check import router as catalog_check_router
 from services.catalog_check import CatalogCheck
+from handlers.diagnostics import router as diagnostics_router, DiagnosticsMiddleware
+from services.diagnostics import bot_diagnostics, install_log_capture, remove_log_capture
 from services.favorites import configure_favorites
 from services.product_editing import ProductEditing
 from services.product_edit_drafts import ProductEditDrafts
@@ -115,9 +117,12 @@ async def main():
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         photo_logger.addHandler(handler)
 
+    logging.basicConfig()
+    diagnostic_log_handler = install_log_capture()
     bot = Bot(BOT_TOKEN)
 
     dp = Dispatcher()
+    dp.update.outer_middleware(DiagnosticsMiddleware())
     configure_favorites(FAVORITES_DB_PATH)
     photo_search = PhotoSearch.from_config(get_catalog)
     dp["photo_search"] = photo_search
@@ -148,6 +153,7 @@ async def main():
     dp.include_router(favorites_router)
     dp.include_router(product_actions_router)
     dp.include_router(catalog_check_router)
+    dp.include_router(diagnostics_router)
     dp.include_router(edit_product_router)
     dp.include_router(add_media_router)
     dp.include_router(add_product_router)
@@ -165,7 +171,8 @@ async def main():
                 await bot.me()
                 await bot.delete_webhook(drop_pending_updates=False)
                 break
-            except TelegramNetworkError:
+            except TelegramNetworkError as error:
+                bot_diagnostics.record_error("Подключение к Telegram", error)
                 print(
                     "Нет соединения с api.telegram.org:443. "
                     "Проверьте интернет, VPN/прокси и брандмауэр. "
@@ -208,6 +215,7 @@ async def main():
             await asyncio.to_thread(publisher.sheets.close)
             await asyncio.to_thread(creator.sheets.close)
             await asyncio.to_thread(creator.storage.close)
+            remove_log_capture(diagnostic_log_handler)
 
 
 # ==========================================================

@@ -11,7 +11,7 @@ from aiogram.types import Message
 
 from keyboards.main_menu import main_menu, NAME_SEARCH, name_search_menu, ID_SEARCH, id_search_menu, photo_search_menu
 
-from services.catalog import get_catalog_stats, get_catalog
+from services.catalog import get_catalog
 
 from services.conversation import create_session
 from services.conversation import clear_session
@@ -145,24 +145,4 @@ async def clear_search_cache(message: Message):
     await message.answer(
         f"✅ Кэш поиска очищен. Удалено записей: {count}.\n"
         "Для обновления выдачи начните поиск заново."
-    )
-
-
-@router.message(Command("status"))
-async def status(message: Message):
-
-    if not is_admin(message.from_user.id):
-        return
-
-    stats = get_catalog_stats()
-
-    await message.answer(
-
-        "📊 Статус магазина\n\n"
-
-        f"📦 Товаров: {stats['products']}\n"
-
-        f"🪑 Категорий: {stats['categories']}\n"
-
-        f"❓ Правил вопросов: {stats['questions']}"
     )

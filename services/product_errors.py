@@ -6,6 +6,7 @@ import traceback
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
+from services.diagnostics import bot_diagnostics
 
 STAGE = ContextVar("product_creation_stage", default="unknown")
 LOG = Path(__file__).resolve().parent.parent / "logs" / "product_errors.log"
@@ -21,6 +22,7 @@ def redact(text):
 
 
 def log_product_error(error):
+    bot_diagnostics.record_error(f"Товар: {STAGE.get()}", error)
     # Traceback без локальных переменных: описание, цены и медиа не записываются.
     detail = "".join(traceback.TracebackException.from_exception(error, capture_locals=False).format())
     entry = f"{datetime.now(timezone.utc).isoformat()} | stage={STAGE.get()}\n{redact(detail)}\n"
