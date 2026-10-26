@@ -18,8 +18,10 @@ from services.conversation import clear_session
 from services.conversation import add_question_history
 from services.search import get_next_question
 from handlers.dialog import send_question
+from handlers.bot_catalog import router as bot_catalog_router, show_home as show_catalog_home
 
 router = Router()
+router.include_router(bot_catalog_router)
 
 """
 главный диспетчер меню - должен реагировать на нажатия.
@@ -61,16 +63,7 @@ async def start_id_search(message: Message):
 
 @router.message(F.text == ITEM_MENU_CATALOG)
 async def catalog(message: Message):
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [ InlineKeyboardButton(text="Шкафы, кровати и тд", url = 'https://t.me/+gxjzCyabmmgzZTUy') ],
-            [ InlineKeyboardButton(text="Столы и стулья", url = 'https://t.me/+TR-x096FuKk1YWRi') ],
-            [ InlineKeyboardButton(text="Мягкая мебель", url = 'https://t.me/+VFUSgukpDtpG-zbC') ],
-            [ InlineKeyboardButton(text="Спальни", url='https://t.me/+SaHqbQta12ztojLh') ],
-            [ InlineKeyboardButton(text="Кухни", url = 'https://t.me/+TDBWJYZyYrJjYzMy') ],
-        ]
-    )
-    await message.answer("Перейдите в нужный канал:", reply_markup=kb)
+    await show_catalog_home(message)
 
 
 @router.message(F.text == ITEM_MENU_PHOTO_SEARCH)
