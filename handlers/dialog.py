@@ -5,6 +5,7 @@ import logging
 import sqlite3
 
 from config import is_admin
+from services.diagnostics import bot_diagnostics
 from services.favorites import get_favorites_store
 
 from services.catalog import catalog_refresh_loop, get_catalog
@@ -812,6 +813,7 @@ async def send_product(
                 return
 
         except Exception as error:
+            bot_diagnostics.record_error("Отправка фото товара", error)
             print(f"❌ Ошибка отправки фото: {error}")
 
     # ------------------------------------------------------

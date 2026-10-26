@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import sqlite3
 import time
+from services.favorite_notification_store import initialize_notifications
 
 
 class FavoritesStore:
@@ -20,6 +21,7 @@ class FavoritesStore:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS favorites_order ON favorites(user_id, added_at DESC)")
+            initialize_notifications(db)
 
     @contextmanager
     def connect(self):
@@ -35,12 +37,17 @@ class FavoritesStore:
         if type(user_id) is not int or user_id <= 0 or not identifier:
             raise ValueError("Нужны Telegram ID клиента и ID товара")
         with self.connect() as db:
-            db.execute("INSERT OR IGNORE INTO favorites VALUES (?, ?, ?, ?)",
-                       (user_id, identifier.casefold(), identifier, time.time_ns()))
+            result = db.execute("INSERT OR IGNORE INTO favorites VALUES (?, ?, ?, ?)",
+                                (user_id, identifier.casefold(), identifier, time.time_ns()))
+            return bool(result.rowcount)
 
     def remove(self, user_id, product_id):
         with self.connect() as db:
             db.execute("DELETE FROM favorites WHERE user_id=? AND product_key=?",
+                       (user_id, str(product_id).strip().casefold()))
+            db.execute("DELETE FROM favorite_notification_watch WHERE user_id=? AND product_key=?",
+                       (user_id, str(product_id).strip().casefold()))
+            db.execute("DELETE FROM favorite_notifications WHERE user_id=? AND product_key=?",
                        (user_id, str(product_id).strip().casefold()))
 
     def contains(self, user_id, product_id):

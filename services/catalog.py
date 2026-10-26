@@ -12,6 +12,7 @@ from services.cache import clear_cache
 from services.card_settings import refresh_card_settings, refresh_card_settings_async
 from services.colors import normalize_colors
 from services.catalog_snapshot import load_snapshot, save_snapshot
+from services.diagnostics import bot_diagnostics
 
 SHEETS_TIMEOUT = 30
 REFRESH_TIMEOUT = 75
@@ -115,11 +116,14 @@ def _fetch_sheet(url, *, label, deadline):
             if error.code not in (408, 429, 500, 502, 503, 504) or attempt == SHEETS_ATTEMPTS:
                 raise
             reason = f"{type(error).__name__}: {str(error) or repr(error)}"
+            error_for_diagnostics = error
         except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
             if attempt == SHEETS_ATTEMPTS:
                 raise
             reason = f"{type(error).__name__}: {str(error) or repr(error)}"
+            error_for_diagnostics = error
         delay = min(SHEETS_RETRY_DELAY * attempt, max(0, deadline - time.monotonic()))
+        bot_diagnostics.record_error(f"Google Sheets: лист {label}", error_for_diagnostics, level="WARNING")
         print(f"⚠️ Не удалось загрузить лист {label} ({reason}); повтор {attempt + 1}/{SHEETS_ATTEMPTS} через {delay:g} сек.")
         time.sleep(delay)
 
@@ -142,6 +146,7 @@ def _save_snapshot(new_catalog, new_questions):
         save_snapshot(CATALOG_SNAPSHOT_PATH, (DOC_SHEETS_URL, QUESTIONS_SHEETS_URL), new_catalog, new_questions)
     except Exception as error:
         # Ошибка диска не отменяет успешно загруженные данные в памяти.
+        bot_diagnostics.record_error("Сохранение копии каталога", error)
         print(f"⚠️ Не удалось сохранить копию каталога: {type(error).__name__}")
 
 
@@ -154,38 +159,47 @@ def restore_catalog_snapshot():
     except FileNotFoundError:
         return False
     except Exception as error:
+        bot_diagnostics.record_error("Чтение копии каталога", error)
         print(f"⚠️ Копия каталога не прочитана: {type(error).__name__}")
         return False
-    _install_sheets(*frames)
+    _install_sheets(*frames, source="snapshot")
     print(f"📦 Каталог восстановлен из локальной копии: {len(CATALOG_CACHE)} товаров, {len(QUESTIONS_CACHE)} вопросов")
     return True
 
 
-def _install_sheets(new_catalog, new_questions):
+def _install_sheets(new_catalog, new_questions, *, source="network"):
     global CATALOG_CACHE, QUESTIONS_CACHE
     changed = CATALOG_CACHE is None or not CATALOG_CACHE.equals(new_catalog)
     CATALOG_CACHE, QUESTIONS_CACHE = new_catalog, new_questions
+    bot_diagnostics.catalog_loaded(source)
     if changed:
         clear_cache()
         for listener in tuple(_catalog_listeners):
             try:
                 listener(new_catalog)
             except Exception as error:
+                bot_diagnostics.record_error("Обновление фотоиндекса", error)
                 print(f"Ошибка уведомления об обновлении каталога: {type(error).__name__}")
 
 
 async def _reload_catalog_data_async():
     """Публикуем готовый снимок в основном потоке; поздний результат не применяется."""
+    bot_diagnostics.refresh_started()
+    result = None
     try:
         frames = await asyncio.wait_for(
             asyncio.to_thread(_fetch_sheets), timeout=REFRESH_TIMEOUT
         )
         _install_sheets(*frames)
         _save_snapshot(*frames)
+        result = True
         return True
     except Exception as error:
+        result = False
         _load_failed(error)
         return False
+    finally:
+        bot_diagnostics.refresh_finished(result)
 
 
 async def reload_catalog_async():
@@ -196,6 +210,7 @@ async def reload_catalog_async():
 
 def _load_failed(error):
     global CATALOG_CACHE, QUESTIONS_CACHE
+    bot_diagnostics.record_error("Обновление Google Sheets", error)
     print(f"❌ Ошибка обновления Google Sheets: {type(error).__name__}: {str(error) or repr(error)}")
     if restore_catalog_snapshot():
         return
@@ -213,6 +228,8 @@ def _load():
     global CATALOG_CACHE
     global QUESTIONS_CACHE
 
+    bot_diagnostics.refresh_started()
+    result = None
     try:
         new_catalog, new_questions = _fetch_sheets()
 
@@ -220,6 +237,7 @@ def _load():
         # обоих листов.
         _install_sheets(new_catalog, new_questions)
         _save_snapshot(new_catalog, new_questions)
+        result = True
 
         print(
             f"✅ Google Sheets обновлены: "
@@ -228,7 +246,10 @@ def _load():
         )
 
     except Exception as error:
+        result = False
         _load_failed(error)
+    finally:
+        bot_diagnostics.refresh_finished(result)
 
     refresh_card_settings()
 
@@ -288,6 +309,7 @@ async def catalog_refresh_loop(interval=300):
         try:
             await reload_catalog_async()
         except Exception as error:
+            bot_diagnostics.record_error("Автообновление Google Sheets", error)
             print(
                 f"❌ Ошибка автоматического обновления: {error}"
             )

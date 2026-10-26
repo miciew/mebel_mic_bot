@@ -7,7 +7,7 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from keyboards.dynamic import product_action_rows, product_callback_id, product_keyboard
-from keyboards.main_menu import FAVORITES, main_menu
+from keyboards.main_menu import FAVORITES, favorites_menu_for
 from services.catalog import get_catalog
 from services.favorites import get_favorites_store
 from services.formatter import format_product_details, get_product_id
@@ -37,33 +37,36 @@ def unavailable_keyboard(identifier, index, total):
 async def show_favorites(message, owner, index=0):
     from handlers.dialog import product_options, product_whatsapp_url, send_product
 
+    keyboard = favorites_menu_for(owner)
     store = get_favorites_store()
     if store is None:
-        await message.answer(UNAVAILABLE)
+        await message.answer(UNAVAILABLE, reply_markup=keyboard)
         return
     try:
         identifiers = store.identifiers(owner)
     except sqlite3.Error:
         logger.exception("Favorites read failed")
-        await message.answer(UNAVAILABLE)
+        await message.answer(UNAVAILABLE, reply_markup=keyboard)
         return
     if not identifiers:
         await message.answer("В избранном пока пусто. Нажмите «В избранное» под понравившимся товаром.",
-                             reply_markup=main_menu)
+                             reply_markup=keyboard)
         return
     index = max(0, min(index, len(identifiers) - 1))
     identifier = identifiers[index]
     catalog = get_catalog()
     if catalog is None or catalog.empty:
-        await message.answer("Каталог временно недоступен. Ваше избранное сохранено; попробуйте позже.")
+        await message.answer("Каталог временно недоступен. Ваше избранное сохранено; попробуйте позже.",
+                             reply_markup=keyboard)
         return
     product = product_from_callback(catalog, product_callback_id(identifier))
+    await message.answer(f"⭐ Избранное: {index + 1}/{len(identifiers)}", parse_mode=None,
+                         reply_markup=keyboard)
     if product is None:
         await message.answer(f"Избранное: {index + 1}/{len(identifiers)}\nТовар ID {identifier} сейчас недоступен.\n"
                              "Он останется в списке, пока вы сами его не уберёте.", parse_mode=None,
                              reply_markup=unavailable_keyboard(identifier, index, len(identifiers)))
         return
-    await message.answer(f"⭐ Избранное: {index + 1}/{len(identifiers)}", parse_mode=None)
     options = product_options(get_product_id(product), owner, personal=True)
     options["favorite"] = True
     markup = product_keyboard(get_product_id(product), index, len(identifiers),
@@ -82,7 +85,7 @@ async def favorites_menu(message: Message):
 
 
 @router.callback_query(F.data.startswith("fav:"))
-async def favorites_action(callback: CallbackQuery):
+async def favorites_action(callback: CallbackQuery, favorite_notifier=None):
     from handlers.dialog import answer_product_callback, product_options, product_whatsapp_url
 
     owner = callback.from_user.id
@@ -115,14 +118,20 @@ async def favorites_action(callback: CallbackQuery):
             if product is None:
                 await answer_product_callback(callback, "Товар недоступен или его ID неоднозначен", show_alert=True)
                 return
-            store.add(owner, get_product_id(product))
+            if favorite_notifier is None:
+                store.add(owner, get_product_id(product))
+            else:
+                await favorite_notifier.add_favorite(owner, get_product_id(product))
         else:
             identifier = saved_identifier(store, owner, token)
             if identifier is None:
                 await answer_product_callback(callback, "Товар уже убран из избранного", show_alert=True)
                 return
             if action == "remove":
-                store.remove(owner, identifier)
+                if favorite_notifier is None:
+                    store.remove(owner, identifier)
+                else:
+                    await favorite_notifier.remove_favorite(owner, identifier)
             else:
                 product = product_from_callback(get_catalog(), product_callback_id(identifier))
                 if product is None:
