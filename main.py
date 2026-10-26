@@ -26,6 +26,8 @@ from services.diagnostics import bot_diagnostics, install_log_capture, remove_lo
 from services.favorites import configure_favorites
 from services.favorite_notifications import FavoriteNotifier
 from handlers.favorite_notifications import router as favorite_notifications_router
+from handlers.shared_collections import router as shared_collections_router
+from services.shared_collections import SharedCollectionStore
 from services.product_editing import ProductEditing
 from services.product_edit_drafts import ProductEditDrafts
 from services.media_addition import MediaAddition
@@ -126,6 +128,7 @@ async def main():
     dp = Dispatcher()
     dp.update.outer_middleware(DiagnosticsMiddleware())
     favorites_store = configure_favorites(FAVORITES_DB_PATH)
+    dp["shared_collections"] = SharedCollectionStore(favorites_store)
     favorite_notifier = FavoriteNotifier(favorites_store)
     dp["favorite_notifier"] = favorite_notifier
     photo_search = PhotoSearch.from_config(get_catalog)
@@ -154,6 +157,7 @@ async def main():
     # dp.update.middleware(ErrorResetMiddleware())
 
     # Порядок подключения важен
+    dp.include_router(shared_collections_router)
     dp.include_router(favorites_router)
     dp.include_router(favorite_notifications_router)
     dp.include_router(product_actions_router)
