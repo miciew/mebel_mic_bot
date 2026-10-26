@@ -24,6 +24,8 @@ from services.catalog_check import CatalogCheck
 from handlers.diagnostics import router as diagnostics_router, DiagnosticsMiddleware
 from services.diagnostics import bot_diagnostics, install_log_capture, remove_log_capture
 from services.favorites import configure_favorites
+from services.favorite_notifications import FavoriteNotifier
+from handlers.favorite_notifications import router as favorite_notifications_router
 from services.product_editing import ProductEditing
 from services.product_edit_drafts import ProductEditDrafts
 from services.media_addition import MediaAddition
@@ -123,7 +125,9 @@ async def main():
 
     dp = Dispatcher()
     dp.update.outer_middleware(DiagnosticsMiddleware())
-    configure_favorites(FAVORITES_DB_PATH)
+    favorites_store = configure_favorites(FAVORITES_DB_PATH)
+    favorite_notifier = FavoriteNotifier(favorites_store)
+    dp["favorite_notifier"] = favorite_notifier
     photo_search = PhotoSearch.from_config(get_catalog)
     dp["photo_search"] = photo_search
     publisher = ChannelPublisher(
@@ -151,6 +155,7 @@ async def main():
 
     # Порядок подключения важен
     dp.include_router(favorites_router)
+    dp.include_router(favorite_notifications_router)
     dp.include_router(product_actions_router)
     dp.include_router(catalog_check_router)
     dp.include_router(diagnostics_router)
@@ -196,6 +201,7 @@ async def main():
         photo_search.start()
         catalog_task = asyncio.create_task(catalog_refresh_loop(150))
         notifications_task = asyncio.create_task(publisher.retry_notifications(bot))
+        favorite_notifications_task = asyncio.create_task(favorite_notifier.run(bot))
         try:
             print("Подключение к Telegram установлено. Запускаем polling.")
             await dp.start_polling(bot, close_bot_session=False)
@@ -204,6 +210,9 @@ async def main():
                 initial_refresh_task.cancel()
                 with suppress(asyncio.CancelledError):
                     await initial_refresh_task
+            favorite_notifications_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await favorite_notifications_task
             remove_catalog_listener(photo_search.request_sync)
             await photo_search.close()
             notifications_task.cancel()

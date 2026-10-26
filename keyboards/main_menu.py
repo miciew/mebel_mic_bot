@@ -21,6 +21,7 @@ NEW_SEARCH = "🔄 Новый поиск"
 FAVORITES = "⭐ Избранное"
 CHECK_CATALOG = "🧹 Проверка каталога"
 DIAGNOSTICS = "🩺 Диагностика бота"
+FAVORITE_NOTIFICATIONS = "🔔 Уведомления избранного"
 
 search_menu = ReplyKeyboardMarkup(
     keyboard=[
@@ -68,5 +69,6 @@ def main_menu_for(user_id, chat_type="private"):
 def favorites_menu_for(user_id):
     menu = main_menu_for(user_id)
     return menu.model_copy(update={
-        "keyboard": [*menu.keyboard, [KeyboardButton(text="🏠 Главное меню")]]
+        "keyboard": [*menu.keyboard, [KeyboardButton(text=FAVORITE_NOTIFICATIONS),
+                                     KeyboardButton(text="🏠 Главное меню")]]
     })

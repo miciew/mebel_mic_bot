@@ -85,7 +85,7 @@ async def favorites_menu(message: Message):
 
 
 @router.callback_query(F.data.startswith("fav:"))
-async def favorites_action(callback: CallbackQuery):
+async def favorites_action(callback: CallbackQuery, favorite_notifier=None):
     from handlers.dialog import answer_product_callback, product_options, product_whatsapp_url
 
     owner = callback.from_user.id
@@ -118,14 +118,20 @@ async def favorites_action(callback: CallbackQuery):
             if product is None:
                 await answer_product_callback(callback, "Товар недоступен или его ID неоднозначен", show_alert=True)
                 return
-            store.add(owner, get_product_id(product))
+            if favorite_notifier is None:
+                store.add(owner, get_product_id(product))
+            else:
+                await favorite_notifier.add_favorite(owner, get_product_id(product))
         else:
             identifier = saved_identifier(store, owner, token)
             if identifier is None:
                 await answer_product_callback(callback, "Товар уже убран из избранного", show_alert=True)
                 return
             if action == "remove":
-                store.remove(owner, identifier)
+                if favorite_notifier is None:
+                    store.remove(owner, identifier)
+                else:
+                    await favorite_notifier.remove_favorite(owner, identifier)
             else:
                 product = product_from_callback(get_catalog(), product_callback_id(identifier))
                 if product is None:
