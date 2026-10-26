@@ -6,6 +6,7 @@ from config import ITEM_MENU_DELIVERY
 from config import ITEM_MENU_PAY
 from config import ITEM_MENU_MANAGER
 from config import ITEM_MENU_PHOTO_SEARCH
+from config import is_admin
 
 
 """
@@ -18,12 +19,13 @@ ID_SEARCH = "🔢 Поиск по ID"
 SHOW_RESULTS = "📋 Показать варианты"
 NEW_SEARCH = "🔄 Новый поиск"
 FAVORITES = "⭐ Избранное"
+CHECK_CATALOG = "🧹 Проверка каталога"
 
 search_menu = ReplyKeyboardMarkup(
     keyboard=[
         [KeyboardButton(text=SHOW_RESULTS)],
-        [KeyboardButton(text=FAVORITES)],
-        [KeyboardButton(text=NEW_SEARCH), KeyboardButton(text="🏠 Главное меню")],
+        [KeyboardButton(text=NEW_SEARCH)],
+        [KeyboardButton(text=FAVORITES), KeyboardButton(text="🏠 Главное меню")],
     ],
     resize_keyboard=True,
     input_field_placeholder="Описание, модель, артикул или фотография",
@@ -53,3 +55,11 @@ main_menu=ReplyKeyboardMarkup(
     is_persistent = True,
     input_field_placeholder = "Напишите запрос или отправьте фотографию мебели"
 )
+
+
+def main_menu_for(user_id, chat_type="private"):
+    if chat_type != "private" or not is_admin(user_id):
+        return main_menu
+    return main_menu.model_copy(update={
+        "keyboard": [*main_menu.keyboard, [KeyboardButton(text=CHECK_CATALOG)]]
+    })

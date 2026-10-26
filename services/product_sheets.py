@@ -16,10 +16,10 @@ def media_links(product):
     return [line.strip() for line in str(product.get("Фото") or "").splitlines() if line.strip()]
 
 class ProductSheets(PublicationSheets):
-    def snapshot(self):
+    def snapshot(self, *, value_render_option="FORMULA"):
         with self.lock:
             values = self._request("GET", "/values/" + quote(self._range(self._catalog_title()), safe=""),
-                                   params={"valueRenderOption": "FORMULA"}).get("values", [])
+                                   params={"valueRenderOption": value_render_option}).get("values", [])
             if not values:
                 raise ValueError("Лист товаров пуст")
             headers = [str(v).strip() for v in values[0]]

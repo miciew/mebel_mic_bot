@@ -31,11 +31,20 @@ async def open_action(callback: CallbackQuery, media_addition=None, product_edit
     if product is None:
         await answer_product_callback(callback, "Товар недоступен или его ID неоднозначен", show_alert=True)
         return
+    await answer_product_callback(callback)
+    await begin_action(callback, get_product_id(product), action, media_addition, product_editor, product_creator)
+
+
+async def begin_action(callback, identifier, action, media_addition=None, product_editor=None, product_creator=None):
+    """Общий вход из клиентской карточки и отчёта по полной таблице."""
+    owner, message = callback.from_user.id, callback.message
+    if (not is_admin(owner) or not isinstance(message, Message) or message.chat.type != "private"
+            or message.chat.id != owner or action not in ("media", "main", "edit")):
+        return
     service = product_editor if action == "edit" else media_addition
     if service is None:
-        await answer_product_callback(callback, "Редактирование временно недоступно", show_alert=True)
+        await message.answer("Редактирование временно недоступно")
         return
-    await answer_product_callback(callback)
     STAGE.set("open_product_edit" if action == "edit" else "open_main_photo" if action == "main" else "open_media_draft")
     other_services = (product_creator, media_addition if action == "edit" else product_editor)
     async with service.lock:
@@ -45,7 +54,6 @@ async def open_action(callback: CallbackQuery, media_addition=None, product_edit
                     draft = other.store.get(owner) if other is not None else None
                     if draft and draft["stage"] not in ("complete", "cancelled"):
                         raise ValueError("Сначала завершите текущий черновик товара или отправьте /cancel.")
-                identifier = get_product_id(product)
                 if action == "edit":
                     draft = await service.begin(owner, message.chat.id, identifier)
                     await edit_product.show(message, draft)

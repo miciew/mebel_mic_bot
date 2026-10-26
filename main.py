@@ -19,6 +19,8 @@ from handlers.add_media import router as add_media_router
 from handlers.edit_product import router as edit_product_router
 from handlers.product_actions import router as product_actions_router
 from handlers.favorites import router as favorites_router
+from handlers.catalog_check import router as catalog_check_router
+from services.catalog_check import CatalogCheck
 from services.favorites import configure_favorites
 from services.product_editing import ProductEditing
 from services.product_edit_drafts import ProductEditDrafts
@@ -131,6 +133,7 @@ async def main():
         refresh=reload_catalog_async,
     )
     dp["product_creator"] = creator
+    dp["catalog_check"] = CatalogCheck(creator.sheets)
     dp["media_addition"] = MediaAddition(
         creator.sheets, creator.storage, MediaDrafts(PRODUCT_DRAFTS_DB_PATH), lock=creator.lock,
     )
@@ -144,6 +147,7 @@ async def main():
     # Порядок подключения важен
     dp.include_router(favorites_router)
     dp.include_router(product_actions_router)
+    dp.include_router(catalog_check_router)
     dp.include_router(edit_product_router)
     dp.include_router(add_media_router)
     dp.include_router(add_product_router)

@@ -22,7 +22,7 @@ from aiogram.types import (
 )
 
 import os
-from keyboards.main_menu import main_menu, name_search_menu, id_search_menu
+from keyboards.main_menu import main_menu, main_menu_for, name_search_menu, id_search_menu
 from services.name_search import normalize_name, search_by_name
 from services.id_search import search_by_ids
 from services.publication_media import split_text
@@ -227,7 +227,7 @@ async def product_menu(event: Message | CallbackQuery):
 
     await message.answer(
         "🏠 Главное меню",
-        reply_markup=main_menu,
+        reply_markup=main_menu_for(user_id, message.chat.type),
     )
 
 
