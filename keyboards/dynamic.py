@@ -47,12 +47,12 @@ def make_keyboard(buttons, *, first_button_full_width=False):
         rows.append(row)
 
     rows.append([KeyboardButton(text=SHOW_RESULTS)])
-    rows.append([KeyboardButton(text=FAVORITES)])
+    rows.append([KeyboardButton(text=NEW_SEARCH)])
     rows.append([
         KeyboardButton(text="⬅ Назад")
     ])
 
-    rows.append([KeyboardButton(text=NEW_SEARCH)])
+    rows.append([KeyboardButton(text=FAVORITES)])
 
     rows.append([
         KeyboardButton(text="🏠 Главное меню")
