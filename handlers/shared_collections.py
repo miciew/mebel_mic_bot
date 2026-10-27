@@ -3,6 +3,7 @@ import asyncio
 from collections import Counter
 import logging
 import sqlite3
+import time
 from urllib.parse import urlencode
 
 from aiogram import F, Router
@@ -10,7 +11,8 @@ from aiogram.filters import Command, CommandObject, CommandStart, Filter
 from aiogram.types import CallbackQuery, ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from keyboards.dynamic import product_action_rows
-from keyboards.main_menu import MY_COLLECTIONS, SHARE_COLLECTION, favorites_menu_for, main_menu_for
+from handlers.favorites import current_favorites_menu
+from keyboards.main_menu import MY_COLLECTIONS, SHARE_COLLECTION, main_menu_for
 from services import catalog
 from services.formatter import format_product_details, get_product_id
 from services.product_detail_media import send_detail_media
@@ -19,6 +21,7 @@ from services.text_delivery import send_card_text
 router = Router(name="shared_collections")
 logger = logging.getLogger(__name__)
 PAGE_SIZE = 8
+_delete_requests = {}
 
 
 def allowed(owner, message):
@@ -111,7 +114,8 @@ async def show_mine(message, owner, store, page=0):
         nav.append(button("Далее ➡️", f"sh:mine:{page + 1}"))
     if nav:
         rows.append(nav)
-    rows.extend([[button("🔗 Новая подборка", "sh:new")], [button("⭐ К избранному", "fav:list")]])
+    rows.extend([[button("🔗 Новая подборка", "sh:new")], [button("⭐ К избранному", "fav:list")],
+                 [button("🏠 Главное меню", "product:menu")]])
     await message.answer(f"📁 Мои подборки\nВсего: {total}. Страница {page + 1}/{pages}."
                          if total else "У вас пока нет созданных подборок.", parse_mode=None, reply_markup=markup(rows))
 
@@ -128,7 +132,9 @@ async def show_manage(message, owner, store, token):
     rows = []
     text = f"📁 {item['title']}\n"
     if item["revoked"]:
-        text += "Ссылка отключена. Получатели больше не смогут открыть подборку по ней."
+        text += ("Ссылка отключена. Получатели больше не смогут открыть подборку по ней.\n\n"
+                 "После включения прежняя ссылка снова станет доступна всем, у кого она есть.")
+        rows.append([button("✅ Включить ссылку", f"sh:enable:{token}")])
     else:
         link = await collection_link(message, token)
         text += f"\n{link}\n\nПо ссылке видны только выбранные товары. Её может открыть любой получатель."
@@ -138,8 +144,42 @@ async def show_manage(message, owner, store, token):
             [button("⛔ Отключить ссылку", f"sh:revoke:{token}")],
         ])
     rows.extend([[button("✏️ Переименовать", f"sh:title:rename:{token}")],
-                 [button("📁 Мои подборки", "sh:mine:0")], [button("⭐ К избранному", "fav:list")]])
+                 [button("🗑 Удалить подборку", f"sh:delete:{token}")],
+                 [button("📁 Мои подборки", "sh:mine:0")], [button("⭐ К избранному", "fav:list")],
+                 [button("🏠 Главное меню", "product:menu")]])
     await message.answer(text, parse_mode=None, reply_markup=markup(rows), disable_web_page_preview=True)
+
+
+async def ask_delete(message, owner, store, token):
+    item = await asyncio.to_thread(store.owned, owner, token)
+    now = time.monotonic()
+    for user_id, (_, _, expires) in list(_delete_requests.items()):
+        if user_id == owner or expires <= now:
+            _delete_requests.pop(user_id, None)
+    sent = await message.answer(f"🗑 Удалить подборку «{item['title']}»?\n\nВы уверены?\n"
+                                "Подборка будет удалена без возможности восстановления, ссылка перестанет работать. "
+                                "Товары останутся в избранном.", parse_mode=None, reply_markup=markup([[
+        button("Да", f"sh:delete_yes:{token}"), button("Нет", f"sh:delete_no:{token}"),
+    ]]))
+    _delete_requests[owner] = (token, sent.message_id, time.monotonic() + 300)
+
+
+async def finish_delete(message, owner, store, token, confirmed):
+    request = _delete_requests.get(owner)
+    if (request is None or request[0] != token or request[1] != message.message_id
+            or request[2] <= time.monotonic()):
+        raise ValueError("Подтверждение устарело. Откройте подборку и запросите удаление заново.")
+    _delete_requests.pop(owner, None)
+    try:
+        await message.edit_reply_markup(reply_markup=None)
+    except Exception as error:
+        logger.warning("Collection deletion confirmation refresh failed: %s", type(error).__name__)
+    if confirmed:
+        await asyncio.to_thread(store.delete, owner, token)
+        await message.answer("Подборка удалена. Товары остались в избранном.")
+        await show_mine(message, owner, store)
+    else:
+        await show_manage(message, owner, store, token)
 
 
 async def ask_title(message, owner, store, kind, target):
@@ -244,7 +284,7 @@ async def cancel(message: Message, shared_collections=None):
     try:
         await asyncio.to_thread(shared_collections.cancel, message.from_user.id)
         await message.answer("Создание подборки отменено. Готовые подборки сохранены.",
-                             reply_markup=favorites_menu_for(message.from_user.id))
+                             reply_markup=await current_favorites_menu(message.from_user.id))
     except sqlite3.Error as error:
         await error_message(message, error)
 
@@ -321,6 +361,13 @@ async def callback(callback: CallbackQuery, shared_collections=None):
         elif action == "revoke" and len(parts) == 3:
             await asyncio.to_thread(shared_collections.revoke, owner, parts[2])
             await show_manage(message, owner, shared_collections, parts[2])
+        elif action == "enable" and len(parts) == 3:
+            await asyncio.to_thread(shared_collections.enable, owner, parts[2])
+            await show_manage(message, owner, shared_collections, parts[2])
+        elif action == "delete" and len(parts) == 3:
+            await ask_delete(message, owner, shared_collections, parts[2])
+        elif action in ("delete_yes", "delete_no") and len(parts) == 3:
+            await finish_delete(message, owner, shared_collections, parts[2], action == "delete_yes")
         elif action == "title" and len(parts) == 4:
             await ask_title(message, owner, shared_collections, parts[2], parts[3])
         elif action in ("view", "detail") and len(parts) == 4:
@@ -328,7 +375,7 @@ async def callback(callback: CallbackQuery, shared_collections=None):
         elif action == "cancel" and len(parts) == 2:
             await asyncio.to_thread(shared_collections.cancel, owner)
             await message.answer("Создание подборки отменено. Готовые подборки сохранены.",
-                                 reply_markup=favorites_menu_for(owner))
+                                 reply_markup=await current_favorites_menu(owner))
         else:
             raise ValueError("Кнопка устарела. Откройте подборки заново.")
     except (ValueError, sqlite3.Error) as error:

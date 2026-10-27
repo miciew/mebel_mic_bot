@@ -69,11 +69,15 @@ def main_menu_for(user_id, chat_type="private"):
     })
 
 
-def favorites_menu_for(user_id):
+def favorites_menu_for(user_id, *, has_favorites=False):
     menu = main_menu_for(user_id)
-    return menu.model_copy(update={
-        "keyboard": [*menu.keyboard, [KeyboardButton(text=SHARE_COLLECTION), KeyboardButton(text=MY_COLLECTIONS)],
-                     [KeyboardButton(text=CLEAR_FAVORITES)],
-                     [KeyboardButton(text=FAVORITE_NOTIFICATIONS),
-                                     KeyboardButton(text="🏠 Главное меню")]]
-    })
+    rows = []
+    clear_buttons = [KeyboardButton(text=CLEAR_FAVORITES)] if has_favorites else []
+    for row in menu.keyboard:
+        if any(button.text == FAVORITES for button in row):
+            rows.append([*row, *clear_buttons, KeyboardButton(text=FAVORITE_NOTIFICATIONS)])
+            rows.append([KeyboardButton(text=SHARE_COLLECTION), KeyboardButton(text=MY_COLLECTIONS)])
+        else:
+            rows.append(row)
+    rows.append([KeyboardButton(text="🏠 Главное меню")])
+    return menu.model_copy(update={"keyboard": rows})

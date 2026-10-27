@@ -388,7 +388,9 @@ class NotificationRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.products.loc[0, "Цена"] = 30000
         await self.notifier.tick(self.bot)
         self.assertIn("40 000 ₽ → 30 000 ₽", self.messages[-1].text)
+        self.assertIn("\nДиван Милан\n", self.messages[-1].text)
         button = self.buttons()[0]
+        self.assertEqual(button.text, "ℹ️ Диван Милан")
         await self.press(button.callback_data)
         self.assertIn("Милан", self.messages[-1].text)
         await self.press("fn:off")

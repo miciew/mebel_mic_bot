@@ -78,6 +78,23 @@ class SharedCollectionStoreTests(unittest.TestCase):
         self.assertEqual(len(self.store.public(item["token"])["identifiers"]), 3)
         self.assertEqual(self.store.list_owned(2)[1], 0)
 
+    def test_only_owner_can_enable_same_link_and_status_survives_restart(self):
+        item = self.create()
+        original = self.store.public(item["token"])
+        self.store.revoke(1, item["token"])
+        for owner, token in ((2, item["token"]), (1, "missing")):
+            with self.assertRaises(ValueError):
+                self.store.enable(owner, token)
+        with self.assertRaises(ValueError):
+            self.store.public(item["token"])
+        self.favorites.clear(1)
+        self.store.enable(1, item["token"])
+        self.store.enable(1, item["token"])
+        reopened = SharedCollectionStore(FavoritesStore(self.path))
+        self.assertEqual(reopened.public(item["token"]), original)
+        self.assertFalse(reopened.owned(1, item["token"])["revoked"])
+        self.assertEqual(reopened.list_owned(1)[1], 1)
+
     def test_empty_selection_missing_favorite_and_forged_index_are_rejected(self):
         draft = self.store.begin(1)
         with self.assertRaises(ValueError):
@@ -89,6 +106,56 @@ class SharedCollectionStoreTests(unittest.TestCase):
         self.favorites.remove(1, draft["identifiers"][0])
         with self.assertRaises(ValueError):
             self.store.publish(1, draft["token"])
+
+    def test_delete_is_durable_and_keeps_favorites_other_collections_and_owner_isolation(self):
+        other = self.create()
+        foreign = self.create(2)
+        draft = self.store.begin(1)
+        self.store.select(1, draft["token"])
+        item = self.store.publish(1, draft["token"])
+        self.store.register_prompt(1, 10, "rename", item["token"])
+        before = self.favorites.identifiers(1)
+        with self.assertRaises(ValueError):
+            self.store.delete(2, item["token"])
+        self.assertFalse(self.store.owned(1, item["token"])["revoked"])
+        self.store.delete(1, item["token"])
+        reopened = SharedCollectionStore(FavoritesStore(self.path))
+        for action in (lambda: reopened.public(item["token"]), lambda: reopened.enable(1, item["token"]),
+                       lambda: reopened.publish(1, draft["token"])):
+            with self.assertRaises(ValueError):
+                action()
+        self.assertEqual(self.favorites.identifiers(1), before)
+        self.assertEqual(reopened.list_owned(1)[0][0]["token"], other["token"])
+        self.assertEqual(len(reopened.public(foreign["token"])["identifiers"]), 1)
+        self.assertFalse(reopened.prompt(1, 10)["active"])
+        with reopened.favorites.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM shared_collection_items WHERE token=?",
+                                        (item["token"],)).fetchone()[0], 0)
+
+    def test_delete_preserves_unfinished_draft_for_new_collection(self):
+        item = self.create()
+        self.store.revoke(1, item["token"])
+        draft = self.store.begin(1)
+        self.store.select(1, draft["token"], 0)
+        self.store.delete(1, item["token"])
+        new_item = self.store.publish(1, draft["token"])
+        self.assertNotEqual(new_item["token"], item["token"])
+        self.assertEqual(len(self.store.public(new_item["token"])["identifiers"]), 1)
+
+    def test_failed_delete_rolls_back_items_draft_and_rename_prompt(self):
+        draft = self.store.begin(1)
+        self.store.select(1, draft["token"])
+        item = self.store.publish(1, draft["token"])
+        original = self.store.public(item["token"])
+        self.store.register_prompt(1, 10, "rename", item["token"])
+        with self.favorites.connect() as db:
+            db.execute("""CREATE TRIGGER fail_delete BEFORE DELETE ON shared_collections
+                BEGIN SELECT RAISE(ABORT, 'write failed'); END""")
+        with self.assertRaises(sqlite3.Error):
+            self.store.delete(1, item["token"])
+        self.assertEqual(self.store.public(item["token"]), original)
+        self.assertEqual(self.store.publish(1, draft["token"]), item)
+        self.assertTrue(self.store.prompt(1, 10)["active"])
 
     def test_repeat_selection_and_select_all_are_idempotent(self):
         draft = self.store.begin(1)
@@ -156,6 +223,8 @@ class SharedCollectionRoutingTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         await product_features.ProductFeaturesRoutingTests.asyncSetUp(self)
+        shared_collections._delete_requests.clear()
+        self.addCleanup(shared_collections._delete_requests.clear)
         self.shared = SharedCollectionStore(self.store)
         self.dp["shared_collections"] = self.shared
         self.dp.include_router(shared_collections.router)
@@ -227,6 +296,39 @@ class SharedCollectionRoutingTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("не найдена в вашем списке", self.messages[-1].text)
         self.assertFalse(self.shared.owned(1, item["token"])["revoked"])
 
+    async def test_enable_restores_original_link_and_old_view_buttons_for_recipients(self):
+        item = self.create()
+        await self.send(f"/start set_{item['token']}", user=2)
+        detail = next(button.callback_data for button in self.buttons() if button.text.startswith("ℹ️"))
+        await self.press(f"sh:revoke:{item['token']}")
+        self.assertIn("✅ Включить ссылку", [button.text for button in self.buttons()])
+        self.assertFalse(any(button.url for button in self.buttons()))
+        await self.press(f"sh:enable:{item['token']}", user=2)
+        self.assertIn("не найдена в вашем списке", self.messages[-1].text)
+        self.assertTrue(self.shared.owned(1, item["token"])["revoked"])
+        await self.press(f"sh:manage:{item['token']}")
+        await self.tap("✅ Включить ссылку")
+        self.assertIn(f"start=set_{item['token']}", self.messages[-1].text)
+        self.assertIn("⛔ Отключить ссылку", [button.text for button in self.buttons()])
+        self.assertNotIn("✅ Включить ссылку", [button.text for button in self.buttons()])
+        await self.press(detail, user=2)
+        self.assertIn("Анна", self.messages[-1].text)
+        await self.send(f"/start set_{item['token']}", user=2)
+        self.assertIn("Анна", self.messages[-1].text)
+        await self.press(f"sh:revoke:{item['token']}")
+        await self.send(f"/start set_{item['token']}", user=2)
+        self.assertIn("Подборка недоступна", self.messages[-1].text)
+
+    async def test_enable_database_failure_keeps_link_revoked(self):
+        item = self.create()
+        self.shared.revoke(1, item["token"])
+        with (patch.object(self.shared, "enable", side_effect=sqlite3.OperationalError("locked")),
+              self.assertLogs("handlers.shared_collections", level="ERROR")):
+            await self.press(f"sh:enable:{item['token']}")
+        self.assertIn("временно недоступны", self.messages[-1].text)
+        with self.assertRaises(ValueError):
+            self.shared.public(item["token"])
+
     async def test_rename_changes_title_but_keeps_the_same_link(self):
         item = self.create()
         await self.send(MY_COLLECTIONS)
@@ -236,6 +338,75 @@ class SharedCollectionRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"start=set_{item['token']}", self.messages[-1].text)
         await self.send(f"/start set_{item['token']}", user=2)
         self.assertIn("Новый вариант", self.messages[-2].text)
+
+    async def test_delete_confirmation_cancel_then_delete_revoked_collection(self):
+        item = self.create()
+        await self.send(f"/start set_{item['token']}", user=2)
+        detail = next(button.callback_data for button in self.buttons() if button.text.startswith("ℹ️"))
+        await self.press(f"sh:manage:{item['token']}")
+        await self.tap("🗑 Удалить подборку")
+        prompt = self.messages[-1]
+        self.assertIn("Вы уверены?", prompt.text)
+        self.assertEqual([button.text for button in self.buttons()], ["Да", "Нет"])
+        self.assertEqual(self.shared.list_owned(1)[1], 1)
+        yes, no = [button.callback_data for button in self.buttons()]
+        await self.press(no, message=prompt)
+        self.assertIn("🗑 Удалить подборку", [button.text for button in self.buttons()])
+        await self.press(yes, message=prompt)
+        self.assertEqual(self.shared.list_owned(1)[1], 1)
+
+        await self.press(f"sh:revoke:{item['token']}")
+        await self.tap("🗑 Удалить подборку")
+        prompt = self.messages[-1]
+        yes = self.buttons()[0].callback_data
+        await self.press(yes, message=prompt)
+        self.assertIn("пока нет созданных подборок", self.messages[-1].text)
+        self.assertEqual(self.shared.list_owned(1)[1], 0)
+        self.assertEqual(self.store.identifiers(1), ["MIC00002", "125"])
+        for action in (lambda: self.press(detail, user=2),
+                       lambda: self.send(f"/start set_{item['token']}", user=2)):
+            await action()
+            self.assertIn("Подборка недоступна", self.messages[-1].text)
+        await self.press(yes, message=prompt)
+        self.assertIn("Подтверждение устарело", self.messages[-1].text)
+
+    async def test_delete_requires_owner_private_chat_and_matching_current_confirmation(self):
+        item = self.create()
+        for action in ("delete", "delete_yes", "delete_no"):
+            await self.press(f"sh:{action}:{item['token']}", user=2)
+            self.assertEqual(self.shared.list_owned(1)[1], 1)
+        await self.press(f"sh:delete_yes:{item['token']}")
+        self.assertIn("Подтверждение устарело", self.messages[-1].text)
+        await self.press(f"sh:delete:{item['token']}")
+        old_prompt = self.messages[-1]
+        await self.press(f"sh:delete:{item['token']}")
+        prompt = self.messages[-1]
+        yes = self.buttons()[0].callback_data
+        for kwargs in ({"message": old_prompt}, {"message": prompt, "user": 2},
+                       {"chat_type": "group"}, {"chat_id": 9999}):
+            await self.press(yes, **kwargs)
+        self.assertEqual(self.shared.list_owned(1)[1], 1)
+        await self.press(yes, message=prompt)
+        self.assertEqual(self.shared.list_owned(1)[1], 0)
+
+    async def test_expired_confirmation_and_database_failure_do_not_delete(self):
+        item = self.create()
+        await self.press(f"sh:delete:{item['token']}")
+        prompt = self.messages[-1]
+        yes = self.buttons()[0].callback_data
+        expires = shared_collections._delete_requests[1][2]
+        with patch.object(shared_collections.time, "monotonic", return_value=expires + 1):
+            await self.press(yes, message=prompt)
+        self.assertIn("Подтверждение устарело", self.messages[-1].text)
+        await self.press(f"sh:delete:{item['token']}")
+        prompt = self.messages[-1]
+        yes = self.buttons()[0].callback_data
+        with (patch.object(self.shared, "delete", side_effect=sqlite3.OperationalError("locked")),
+              self.assertLogs("handlers.shared_collections", level="ERROR")):
+            await self.press(yes, message=prompt)
+        self.assertIn("временно недоступны", self.messages[-1].text)
+        self.assertEqual(self.shared.list_owned(1)[1], 1)
+        self.assertEqual(len(self.shared.public(item["token"])["identifiers"]), 2)
 
     async def test_selection_and_links_are_not_limited_by_search_limit(self):
         for index in range(45):
@@ -262,7 +433,7 @@ class SharedCollectionRoutingTests(unittest.IsolatedAsyncioTestCase):
         item = self.create()
         await self.send(f"/start set_{item['token']}", user=2, chat_type="group")
         self.assertIn("в личном чате", self.messages[-1].text)
-        for data in ("sh:new", f"sh:view:{item['token']}:0", f"sh:revoke:{item['token']}"):
+        for data in ("sh:new", f"sh:view:{item['token']}:0", f"sh:revoke:{item['token']}", f"sh:enable:{item['token']}"):
             for kwargs in ({"chat_type": "group"}, {"chat_id": 9999}):
                 await self.press(data, **kwargs)
                 self.assertTrue(self.calls[-1].show_alert)

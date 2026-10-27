@@ -150,6 +150,22 @@ class SharedCollectionStore:
             self._owned(db, owner, token)
             db.execute("UPDATE shared_collections SET revoked=1 WHERE owner_id=? AND token=?", (owner, token))
 
+    def enable(self, owner, token):
+        with self.favorites.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._owned(db, owner, token)
+            db.execute("UPDATE shared_collections SET revoked=0 WHERE owner_id=? AND token=?", (owner, token))
+
+    def delete(self, owner, token):
+        with self.favorites.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._owned(db, owner, token)
+            db.execute("DELETE FROM shared_collection_items WHERE token=?", (token,))
+            db.execute("DELETE FROM collection_drafts WHERE owner_id=? AND completed_token=?", (owner, token))
+            db.execute("""UPDATE collection_prompts SET active=0
+                WHERE owner_id=? AND kind='rename' AND target=?""", (owner, token))
+            db.execute("DELETE FROM shared_collections WHERE owner_id=? AND token=?", (owner, token))
+
     def register_prompt(self, owner, message_id, kind, target):
         if kind not in ("draft", "rename"):
             raise ValueError("Неизвестное действие с названием.")

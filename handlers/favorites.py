@@ -29,6 +29,16 @@ def saved_identifier(store, owner, token):
     return matches[0] if len(matches) == 1 else None
 
 
+async def current_favorites_menu(owner):
+    store = get_favorites_store()
+    try:
+        has_favorites = store is not None and bool(await asyncio.to_thread(store.identifiers, owner))
+    except sqlite3.Error:
+        logger.exception("Favorites menu read failed")
+        has_favorites = False
+    return favorites_menu_for(owner, has_favorites=has_favorites)
+
+
 def unavailable_keyboard(identifier, index, total):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Убрать из избранного", callback_data=f"fav:remove:{product_callback_id(identifier)}")],
@@ -52,6 +62,7 @@ async def show_favorites(message, owner, index=0):
         logger.exception("Favorites read failed")
         await message.answer(UNAVAILABLE, reply_markup=keyboard)
         return
+    keyboard = favorites_menu_for(owner, has_favorites=bool(identifiers))
     if not identifiers:
         await message.answer("В избранном пока пусто. Нажмите «В избранное» под понравившимся товаром.",
                              reply_markup=keyboard)
@@ -141,7 +152,7 @@ async def clear_favorites_action(callback: CallbackQuery, favorite_notifier=None
     except Exception as error:
         logger.warning("Favorites confirmation refresh failed: %s", type(error).__name__)
     if parts[2] == "no":
-        await message.answer("Очистка избранного отменена.", reply_markup=favorites_menu_for(owner))
+        await message.answer("Очистка избранного отменена.", reply_markup=await current_favorites_menu(owner))
         return
     store = get_favorites_store()
     if store is None:
@@ -247,3 +258,9 @@ async def favorites_action(callback: CallbackQuery, favorite_notifier=None):
         except Exception as error:
             # Запись уже подтверждена: сбой обновления старой кнопки не теряет избранное.
             logger.warning("Favorites button refresh failed: %s", type(error).__name__)
+        if action == "remove" and any(
+                (button.callback_data or "").startswith("fav:page:") or button.callback_data == "fav:list"
+                for row in message.reply_markup.inline_keyboard for button in row):
+            keyboard = await current_favorites_menu(owner)
+            if not any(button.text == CLEAR_FAVORITES for row in keyboard.keyboard for button in row):
+                await message.answer("⭐ Избранное", reply_markup=keyboard)

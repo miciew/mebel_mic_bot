@@ -39,6 +39,7 @@ def observations(catalog):
         stock = clean(product.get("Наличие")).casefold()
         in_stock = 1 if stock in {"да", "true", "1", "yes"} else 0 if stock in {"нет", "false", "0", "no"} else None
         result[key] = {"product_id": identifier, "name": clean(product["Название"]),
+                       "category": clean(product.get("Категория")),
                        "price": price, "in_stock": in_stock}
     return result
 
@@ -68,6 +69,7 @@ def delivery(event, current):
     if not price and not restocked:
         return None
     return {**event, "product_id": current["product_id"], "name": current["name"],
+            "category": current.get("category", ""),
             "old_price": event["old_price"] if price else None,
             "new_price": current["price"] if price else None, "restocked": restocked}
 
@@ -75,7 +77,9 @@ def delivery(event, current):
 def notification_message(events):
     parts, buttons = ["🔔 Изменения в избранном"], []
     for event in events:
+        category = " ".join(clean(event.get("category")).split())[:60]
         name = " ".join(event["name"].split())[:120]
+        name = f"{category} {name}".strip()
         parts.append(f"{name}\nАртикул: #{event['product_id'][:80]}")
         if event["old_price"] is not None:
             parts.append(f"💰 Цена снизилась: {money(event['old_price'])} → {money(event['new_price'])}")

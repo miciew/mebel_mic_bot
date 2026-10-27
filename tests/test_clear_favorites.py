@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 from config import ADMIN_ID
 from handlers import favorites
-from keyboards.main_menu import CLEAR_FAVORITES, favorites_menu_for, main_menu_for
+from keyboards.main_menu import (CLEAR_FAVORITES, FAVORITES, FAVORITE_NOTIFICATIONS, SHARE_COLLECTION,
+                                 favorites_menu_for, main_menu_for)
 from services.favorite_notification_store import FavoriteNotificationStore
 from services.favorite_notifications import FavoriteNotifier, observations
 from services.favorites import FavoritesStore
@@ -84,6 +85,8 @@ class ClearFavoritesRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.store.identifiers(1)), 47)
         await self.press(no, message=prompt)
         self.assertEqual(len(self.store.identifiers(1)), 47)
+        keyboard = self.calls[-1].reply_markup
+        self.assertIn(CLEAR_FAVORITES, [button.text for row in keyboard.keyboard for button in row])
         await self.press(yes, message=prompt)
         self.assertEqual(len(self.store.identifiers(1)), 47)
 
@@ -91,6 +94,8 @@ class ClearFavoritesRoutingTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(favorites, "get_catalog", return_value=None):
             await self.press(yes, message=prompt)
         self.assertEqual(self.messages[-1].text, "Избранное очищено.")
+        keyboard = self.calls[-1].reply_markup
+        self.assertNotIn(CLEAR_FAVORITES, [button.text for row in keyboard.keyboard for button in row])
         self.assertEqual(FavoritesStore(self.store.path).identifiers(1), [])
         self.assertEqual(self.store.identifiers(2), ["125"])
         self.store.add(1, "125")
@@ -101,12 +106,24 @@ class ClearFavoritesRoutingTests(unittest.IsolatedAsyncioTestCase):
         for owner in (1, ADMIN_ID):
             menu = favorites_menu_for(owner)
             texts = {button.text for row in menu.keyboard for button in row}
-            self.assertIn(CLEAR_FAVORITES, texts)
+            self.assertNotIn(CLEAR_FAVORITES, texts)
             self.assertIn("🏠 Главное меню", texts)
             self.assertTrue({button.text for row in main_menu_for(owner).keyboard for button in row} <= texts)
+            favorites_row = next(row for row in menu.keyboard if any(button.text == FAVORITES for button in row))
+            self.assertEqual([button.text for button in favorites_row],
+                             [FAVORITES, FAVORITE_NOTIFICATIONS])
+            self.assertEqual(sum(button.text == SHARE_COLLECTION for row in menu.keyboard for button in row), 1)
             await self.send("/favorites", user=owner)
             sent_menu = [call for call in self.calls if call.__api_method__ == "sendMessage"][-1].reply_markup
+            self.assertNotIn(CLEAR_FAVORITES, [button.text for row in sent_menu.keyboard for button in row])
+            self.store.add(owner, "125")
+            await self.send("/favorites", user=owner)
+            sent_menu = next(call.reply_markup for call in reversed(self.calls)
+                             if call.__api_method__ == "sendMessage" and getattr(call.reply_markup, "keyboard", None))
             self.assertIn(CLEAR_FAVORITES, [button.text for row in sent_menu.keyboard for button in row])
+            await self.press("fav:remove:125", user=owner, message=self.messages[-1])
+            sent_menu = self.calls[-1].reply_markup
+            self.assertNotIn(CLEAR_FAVORITES, [button.text for row in sent_menu.keyboard for button in row])
         await self.send(CLEAR_FAVORITES)
         self.assertEqual(self.messages[-1].text, "Избранное уже пусто.")
         self.assertEqual(favorites._clear_confirmations, {})
