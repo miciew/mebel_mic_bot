@@ -110,6 +110,10 @@ class FavoriteNotifier:
         async with self.lock:
             await asyncio.to_thread(self.favorites.remove, owner, identifier)
 
+    async def clear_favorites(self, owner):
+        async with self.lock:
+            await asyncio.to_thread(self.favorites.clear, owner)
+
     async def tick(self, bot):
         # Один получатель за проход; настройки не ждут отправки всей очереди.
         async with self.lock:

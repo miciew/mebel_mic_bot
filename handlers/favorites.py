@@ -1,13 +1,16 @@
 """Избранное клиента: устойчивые кнопки и актуальный каталог без поисковой сессии."""
+import asyncio
 import logging
+import secrets
 import sqlite3
+import time
 
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from keyboards.dynamic import product_action_rows, product_callback_id, product_keyboard
-from keyboards.main_menu import FAVORITES, favorites_menu_for
+from keyboards.main_menu import CLEAR_FAVORITES, FAVORITES, favorites_menu_for
 from services.catalog import get_catalog
 from services.favorites import get_favorites_store
 from services.formatter import format_product_details, get_product_id
@@ -18,6 +21,7 @@ from services.text_delivery import send_card_text
 router = Router(name="favorites")
 logger = logging.getLogger(__name__)
 UNAVAILABLE = "Избранное временно недоступно. Попробуйте позже."
+_clear_confirmations = {}
 
 
 def saved_identifier(store, owner, token):
@@ -82,6 +86,77 @@ async def favorites_menu(message: Message):
         await message.answer("Избранное доступно в личном чате с ботом.")
         return
     await show_favorites(message, message.from_user.id)
+
+
+@router.message(F.text == CLEAR_FAVORITES)
+async def request_clear_favorites(message: Message):
+    if not message.from_user or message.chat.type != "private" or message.chat.id != message.from_user.id:
+        await message.answer("Избранное доступно в личном чате с ботом.")
+        return
+    owner = message.from_user.id
+    now = time.monotonic()
+    for user_id, (_, expires) in list(_clear_confirmations.items()):
+        if user_id == owner or expires <= now:
+            _clear_confirmations.pop(user_id, None)
+    store = get_favorites_store()
+    try:
+        if store is None:
+            await message.answer(UNAVAILABLE, reply_markup=favorites_menu_for(owner))
+            return
+        identifiers = await asyncio.to_thread(store.identifiers, owner)
+    except sqlite3.Error:
+        logger.exception("Favorites read failed")
+        await message.answer(UNAVAILABLE, reply_markup=favorites_menu_for(owner))
+        return
+    if not identifiers:
+        await message.answer("Избранное уже пусто.", reply_markup=favorites_menu_for(owner))
+        return
+    token = secrets.token_hex(8)
+    await message.answer("Вы уверены?", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Да", callback_data=f"fav:clear:yes:{token}"),
+        InlineKeyboardButton(text="Нет", callback_data=f"fav:clear:no:{token}"),
+    ]]))
+    _clear_confirmations[owner] = (token, time.monotonic() + 300)
+
+
+@router.callback_query(F.data.startswith("fav:clear:"))
+async def clear_favorites_action(callback: CallbackQuery, favorite_notifier=None):
+    from handlers.dialog import answer_product_callback
+
+    owner, message = callback.from_user.id, callback.message
+    if not isinstance(message, Message) or message.chat.type != "private" or message.chat.id != owner:
+        await answer_product_callback(callback, "Избранное доступно только в личном чате", show_alert=True)
+        return
+    parts = callback.data.split(":")
+    request = _clear_confirmations.get(owner)
+    if (len(parts) != 4 or parts[2] not in ("yes", "no") or request is None
+            or request[0] != parts[3] or request[1] <= time.monotonic()):
+        await answer_product_callback(callback, "Подтверждение устарело. Нажмите «Очистить избранное» заново.", show_alert=True)
+        return
+    # Подтверждение одноразовое: старое «Да» не удалит товары, добавленные позднее.
+    _clear_confirmations.pop(owner, None)
+    await answer_product_callback(callback)
+    try:
+        await message.edit_reply_markup(reply_markup=None)
+    except Exception as error:
+        logger.warning("Favorites confirmation refresh failed: %s", type(error).__name__)
+    if parts[2] == "no":
+        await message.answer("Очистка избранного отменена.", reply_markup=favorites_menu_for(owner))
+        return
+    store = get_favorites_store()
+    if store is None:
+        await message.answer(UNAVAILABLE, reply_markup=favorites_menu_for(owner))
+        return
+    try:
+        if favorite_notifier is None:
+            await asyncio.to_thread(store.clear, owner)
+        else:
+            await favorite_notifier.clear_favorites(owner)
+    except sqlite3.Error:
+        logger.exception("Favorites clear failed")
+        await message.answer(UNAVAILABLE, reply_markup=favorites_menu_for(owner))
+        return
+    await message.answer("Избранное очищено.", reply_markup=favorites_menu_for(owner))
 
 
 @router.callback_query(F.data.startswith("fav:"))

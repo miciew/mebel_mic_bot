@@ -24,6 +24,7 @@ DIAGNOSTICS = "🩺 Диагностика бота"
 FAVORITE_NOTIFICATIONS = "🔔 Уведомления избранного"
 SHARE_COLLECTION = "🔗 Поделиться подборкой"
 MY_COLLECTIONS = "📁 Мои подборки"
+CLEAR_FAVORITES = "Очистить избранное"
 
 search_menu = ReplyKeyboardMarkup(
     keyboard=[
@@ -72,6 +73,7 @@ def favorites_menu_for(user_id):
     menu = main_menu_for(user_id)
     return menu.model_copy(update={
         "keyboard": [*menu.keyboard, [KeyboardButton(text=SHARE_COLLECTION), KeyboardButton(text=MY_COLLECTIONS)],
+                     [KeyboardButton(text=CLEAR_FAVORITES)],
                      [KeyboardButton(text=FAVORITE_NOTIFICATIONS),
                                      KeyboardButton(text="🏠 Главное меню")]]
     })

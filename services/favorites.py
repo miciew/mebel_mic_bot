@@ -50,6 +50,12 @@ class FavoritesStore:
             db.execute("DELETE FROM favorite_notifications WHERE user_id=? AND product_key=?",
                        (user_id, str(product_id).strip().casefold()))
 
+    def clear(self, user_id):
+        with self.connect() as db:
+            db.execute("DELETE FROM favorites WHERE user_id=?", (user_id,))
+            db.execute("DELETE FROM favorite_notification_watch WHERE user_id=?", (user_id,))
+            db.execute("DELETE FROM favorite_notifications WHERE user_id=?", (user_id,))
+
     def contains(self, user_id, product_id):
         with self.connect() as db:
             return db.execute("SELECT 1 FROM favorites WHERE user_id=? AND product_key=?",
