@@ -57,9 +57,9 @@ async def begin_search(message, *, user_id=None):
     )
 
 
-async def present_results(message, result):
+async def present_results(message, result, *, user_id=None):
     from handlers.dialog import send_product
-    user_id = message.from_user.id
+    user_id = message.from_user.id if user_id is None else user_id
     session = create_session(user_id)
     clear_current_question(user_id)
     session["keyboard_question"] = None
@@ -74,7 +74,7 @@ async def present_results(message, result):
     for part in split_text(text):
         await message.answer(part, parse_mode=None, reply_markup=search_menu)
     if result.products:
-        await send_product(message, result.products[0], index=0, total=len(result.products))
+        await send_product(message, result.products[0], index=0, total=len(result.products), user_id=user_id)
 
 
 async def handle_text(message: Message, photo_search=None, *, text_override=None, request_override=None):

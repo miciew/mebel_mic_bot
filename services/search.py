@@ -555,11 +555,21 @@ def apply_mechanism_filter(df, params):
     ).astype(bool)]
 
 
+def apply_availability_filter(df, params):
+    requested = params.get("availability")
+    if requested not in ("Да", "Нет"):
+        return df
+    if "Наличие" not in df.columns:
+        return df.iloc[:0]
+    values = {"да", "true", "1", "yes", "в наличии"} if requested == "Да" else {"нет", "false", "0", "no", "нет в наличии"}
+    return df.loc[df["Наличие"].fillna("").astype(str).str.strip().str.casefold().isin(values)]
+
+
 def filter_products(df, params):
 
     print('params (filter_products):', params)
 
-    result = df.copy()
+    result = apply_availability_filter(df.copy(), params)
     if params.get("mechanism"):
         result = apply_mechanism_filter(result, params)
 
@@ -756,7 +766,7 @@ def filter_for_question(df, params):
     следующего вопроса.
     """
 
-    result = df.copy()
+    result = apply_availability_filter(df.copy(), params)
     if params.get("mechanism"):
         result = apply_mechanism_filter(result, params)
 
@@ -939,6 +949,7 @@ def search(query, params):
             params.get("exclude_corner"),
             params.get("min_price"),
             params.get("max_price"),
+            params.get("availability"),
             params.get("length_cm"),
             params.get("width_cm"),
             params.get("height_cm"),
