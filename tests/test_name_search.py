@@ -84,6 +84,7 @@ class NameSearchDialogTests(unittest.IsolatedAsyncioTestCase):
         clear_session(self.user_id)
         self.message = SimpleNamespace(
             from_user=SimpleNamespace(id=self.user_id),
+            chat=SimpleNamespace(id=self.user_id, type="private"),
             text="Адмирал", answer=AsyncMock(),
         )
 

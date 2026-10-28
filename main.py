@@ -27,6 +27,7 @@ from services.favorites import configure_favorites
 from services.favorite_notifications import FavoriteNotifier
 from handlers.favorite_notifications import router as favorite_notifications_router
 from handlers.shared_collections import router as shared_collections_router
+from handlers.search_refinement import router as search_refinement_router
 from services.shared_collections import SharedCollectionStore
 from services.product_editing import ProductEditing
 from services.product_edit_drafts import ProductEditDrafts
@@ -158,6 +159,7 @@ async def main():
 
     # Порядок подключения важен
     dp.include_router(shared_collections_router)
+    dp.include_router(search_refinement_router)
     dp.include_router(favorites_router)
     dp.include_router(favorite_notifications_router)
     dp.include_router(product_actions_router)

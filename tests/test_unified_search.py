@@ -247,7 +247,7 @@ class UnifiedJourneys(unittest.IsolatedAsyncioTestCase):
                 for marker in markers:
                     self.assertTrue(marker.start() == 0 or reply.text[marker.start() - 1] == "\n",
                                     f"Маркер цитаты внутри строки: {reply.text!r}")
-                self.assertIn("\n>диван", reply.text)
+                self.assertIn("\n>➖ диван", reply.text)
 
     async def test_mixed_model_search_and_refinements(self):
         catalog.CATALOG_CACHE = kitchens()

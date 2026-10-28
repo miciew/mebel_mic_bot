@@ -72,8 +72,8 @@ class LimitedPhotoBuffer(io.BytesIO):
 
 
 @router.message(ActivePhotoSearch())
-async def search_photo(message: Message, photo_search: PhotoSearch, *, reuse_photo=False):
-    user_id = message.from_user.id
+async def search_photo(message: Message, photo_search: PhotoSearch, *, reuse_photo=False, user_id=None):
+    user_id = message.from_user.id if user_id is None else user_id
     session = create_session(user_id)
     if message.media_group_id:
         await message.answer("Отправьте одну фотографию отдельным сообщением, без альбома.",
@@ -134,7 +134,7 @@ async def search_photo(message: Message, photo_search: PhotoSearch, *, reuse_pho
         allowed = {str(value).strip().casefold() for value in candidates.get("ID", [])}
         products = [product for product in products if str(product["ID"]).strip().casefold() in allowed]
         from handlers.unified_search import present_results
-        await present_results(message, SearchResult(products=products))
+        await present_results(message, SearchResult(products=products), user_id=user_id)
     except PhotoIndexNotReady:
         if current():
             await message.answer("Поиск по фото ещё подготавливается. Попробуйте позже или выберите другой поиск.",

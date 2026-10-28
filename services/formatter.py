@@ -226,6 +226,8 @@ def format_search_summary(query, count):
             lines.append(f"• {label}: {value}")
     if query.get("exclude_corner") and not query.get("sub_category"):
         lines.append("• Тип: не угловой")
+    if query.get("availability") in ("Да", "Нет"):
+        lines.append("• Наличие: " + ("в наличии" if query["availability"] == "Да" else "нет в наличии"))
 
     def number(value):
         try:

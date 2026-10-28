@@ -25,11 +25,12 @@ FAVORITE_NOTIFICATIONS = "🔔 Уведомления избранного"
 SHARE_COLLECTION = "🔗 Поделиться подборкой"
 MY_COLLECTIONS = "📁 Мои подборки"
 CLEAR_FAVORITES = "Очистить избранное"
+REFINE_SEARCH = "⚙️ Уточнить поиск"
 
 search_menu = ReplyKeyboardMarkup(
     keyboard=[
         [KeyboardButton(text=SHOW_RESULTS)],
-        [KeyboardButton(text=NEW_SEARCH)],
+        [KeyboardButton(text=REFINE_SEARCH), KeyboardButton(text=NEW_SEARCH)],
         [KeyboardButton(text=FAVORITES), KeyboardButton(text="🏠 Главное меню")],
     ],
     resize_keyboard=True,
