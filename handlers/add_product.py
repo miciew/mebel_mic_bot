@@ -96,7 +96,8 @@ async def show(message, draft):
 
 
 def allowed(message):
-    return message.from_user and is_admin(message.from_user.id) and message.chat.type == "private"
+    return (message.from_user and is_admin(message.from_user.id) and message.chat.type == "private"
+            and message.chat.id == message.from_user.id)
 
 
 async def acknowledge_files(message, creator, draft, owner):

@@ -36,9 +36,22 @@ from services.media_drafts import MediaDrafts
 from services.product_creation import ProductCreation
 from services.product_drafts import ProductDrafts
 from services.product_sheets import ProductSheets
+from services.crm.journal import OperationJournal
+from services.crm.repository import GoogleSheetsCRMRepository
+from services.crm.schema import UNAVAILABLE as CRM_UNAVAILABLE
+from services.crm.sheets import GoogleSheetsTransport
+from services.crm.drafts import CRMDrafts
+from services.crm.customers import CustomerService
+from services.crm.customer_workflow import CustomerWorkflow
+from services.crm.customer_parser import parse_customer
+from handlers.customers import router as customers_router
+from services.admin_workflows import AdminWorkflows
+from handlers.admin_mode import router as admin_mode_router
+from handlers.admin_middleware import AdminWorkflowMiddleware
 from services.dropbox_storage import DropboxStorage
 from config import (PRODUCT_DRAFTS_DB_PATH, DROPBOX_APP_KEY, DROPBOX_APP_SECRET,
-                    DROPBOX_REFRESH_TOKEN, DROPBOX_ACCESS_TOKEN, FAVORITES_DB_PATH)
+                    DROPBOX_REFRESH_TOKEN, DROPBOX_ACCESS_TOKEN, FAVORITES_DB_PATH,
+                    CRM_SPREADSHEET_ID, CRM_OPERATIONS_DB_PATH, CRM_DRAFTS_DB_PATH)
 
 from handlers.start import router as start_router
 from handlers.menu import router as menu_router
@@ -128,6 +141,22 @@ async def main():
 
     dp = Dispatcher()
     dp.update.outer_middleware(DiagnosticsMiddleware())
+    crm_repository = None
+    try:
+        crm_repository = GoogleSheetsCRMRepository(
+            GoogleSheetsTransport(CRM_SPREADSHEET_ID, GOOGLE_SERVICE_ACCOUNT_FILE),
+            OperationJournal(CRM_OPERATIONS_DB_PATH, CRM_SPREADSHEET_ID),
+        )
+        # Только чтение: структуру меняет отдельная служебная команда.
+        crm_available = await asyncio.to_thread(crm_repository.check)
+    except Exception as error:
+        crm_available = False
+        bot_diagnostics.record_error("CRM", error, level="WARNING")
+    dp["crm_repository"] = crm_repository
+    if not crm_available:
+        print(CRM_UNAVAILABLE)
+        if crm_repository is not None:
+            bot_diagnostics.record_kind("CRM", crm_repository.health.last_error or "Unavailable", level="WARNING")
     favorites_store = configure_favorites(FAVORITES_DB_PATH)
     dp["shared_collections"] = SharedCollectionStore(favorites_store)
     favorite_notifier = FavoriteNotifier(favorites_store)
@@ -153,15 +182,24 @@ async def main():
     dp["product_editor"] = ProductEditing(
         creator.sheets, ProductEditDrafts(PRODUCT_DRAFTS_DB_PATH), lock=creator.lock,
     )
+    admin_workflows = AdminWorkflows(
+        CRMDrafts(CRM_DRAFTS_DB_PATH), product_creator=creator,
+        product_editor=dp["product_editor"], media_addition=dp["media_addition"],
+    )
+    dp["admin_workflows"] = admin_workflows
+    dp["customer_workflow"] = CustomerWorkflow(
+        CustomerService(crm_repository), admin_workflows, parser=parse_customer,
+    ) if crm_repository else None
+    admin_guard = AdminWorkflowMiddleware(admin_workflows)
+    dp.message.outer_middleware(admin_guard)
+    dp.callback_query.outer_middleware(admin_guard)
 
     # Подключаем глобальный обработчик ошибок
     # dp.update.middleware(ErrorResetMiddleware())
 
     # Порядок подключения важен
-    dp.include_router(shared_collections_router)
-    dp.include_router(search_refinement_router)
-    dp.include_router(favorites_router)
-    dp.include_router(favorite_notifications_router)
+    dp.include_router(customers_router)
+    dp.include_router(admin_mode_router)
     dp.include_router(product_actions_router)
     dp.include_router(catalog_check_router)
     dp.include_router(diagnostics_router)
@@ -169,6 +207,10 @@ async def main():
     dp.include_router(add_media_router)
     dp.include_router(add_product_router)
     dp.include_router(publications_router)
+    dp.include_router(shared_collections_router)
+    dp.include_router(search_refinement_router)
+    dp.include_router(favorites_router)
+    dp.include_router(favorite_notifications_router)
     dp.include_router(start_router)
     dp.include_router(menu_router)
     dp.include_router(photo_search_router)
@@ -230,6 +272,8 @@ async def main():
             await asyncio.to_thread(publisher.sheets.close)
             await asyncio.to_thread(creator.sheets.close)
             await asyncio.to_thread(creator.storage.close)
+            if crm_repository is not None:
+                await asyncio.to_thread(crm_repository.close)
             remove_log_capture(diagnostic_log_handler)
 
 

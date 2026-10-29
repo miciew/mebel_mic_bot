@@ -90,7 +90,7 @@ async def show(message):
     await message.answer(format_diagnostics(bot_diagnostics), parse_mode=None,
                          reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
                              InlineKeyboardButton(text="🔄 Обновить отчёт", callback_data="diag:refresh")
-                         ]]))
+                         ], [InlineKeyboardButton(text="◀️ Админка", callback_data="am:home")]]))
 
 
 @router.message(Command("diagnostics", "status"))

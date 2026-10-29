@@ -11,7 +11,8 @@ import pandas as pd
 
 from config import ADMIN_ID
 from handlers import diagnostics
-from keyboards.main_menu import DIAGNOSTICS, main_menu_for
+from keyboards.main_menu import ADMIN, DIAGNOSTICS, main_menu_for
+from keyboards.admin_menu import admin_menu
 from services import catalog
 from services.catalog_snapshot import save_snapshot
 from services.diagnostics import (BotDiagnostics, DiagnosticLogHandler, install_log_capture,
@@ -89,7 +90,11 @@ class DiagnosticStateTests(unittest.TestCase):
 
     def test_admin_keyboard_does_not_expose_diagnostics_to_clients_or_groups(self):
         labels = lambda keyboard: [button.text for row in keyboard.keyboard for button in row]
-        self.assertIn(DIAGNOSTICS, labels(main_menu_for(ADMIN_ID)))
+        self.assertIn(ADMIN, labels(main_menu_for(ADMIN_ID)))
+        self.assertNotIn(DIAGNOSTICS, labels(main_menu_for(ADMIN_ID)))
+        self.assertIn(DIAGNOSTICS, labels(admin_menu))
+        self.assertNotIn(ADMIN, labels(main_menu_for(1)))
+        self.assertNotIn(ADMIN, labels(main_menu_for(ADMIN_ID, "group")))
         self.assertNotIn(DIAGNOSTICS, labels(main_menu_for(1)))
         self.assertNotIn(DIAGNOSTICS, labels(main_menu_for(ADMIN_ID, "group")))
 

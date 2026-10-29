@@ -45,6 +45,7 @@ async def show_summary(message, report):
         lines.append("\n✅ Замечаний по этим проверкам нет.")
     lines.append("\nВ разделе дублей учитываются также подготовленные пустые строки.")
     rows.append([button("🔄 Проверить заново", "chk:refresh")])
+    rows.append([button("◀️ Админка", "am:home")])
     await message.answer("\n".join(lines), parse_mode=None, reply_markup=markup(rows))
 
 
@@ -94,7 +95,8 @@ async def show_list(message, report, kind, page):
     if nav:
         rows.append(nav)
     rows.extend([[button("📋 Сводка", f"chk:{report.token}:summary")],
-                 [button("🔄 Проверить заново", "chk:refresh")]])
+                 [button("🔄 Проверить заново", "chk:refresh")],
+                 [button("◀️ Админка", "am:home")]])
     await message.answer("\n".join(lines), parse_mode=None, reply_markup=markup(rows))
 
 
@@ -122,6 +124,7 @@ async def show_item(message, service, report, index, kind, page):
     rows.append([InlineKeyboardButton(text="📄 Открыть строку в таблице", url=service.row_url(item.row))])
     rows.append([button("⬅️ К списку", f"chk:{report.token}:list:{kind}:{page}")])
     rows.append([button("🔄 Проверить заново", "chk:refresh")])
+    rows.append([button("◀️ Админка", "am:home")])
     await message.answer("\n".join(lines), parse_mode=None, reply_markup=markup(rows))
 
 

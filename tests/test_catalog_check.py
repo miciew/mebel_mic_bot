@@ -5,7 +5,8 @@ import unittest
 
 from config import ADMIN_ID
 from handlers import catalog_check, product_actions
-from keyboards.main_menu import CHECK_CATALOG, main_menu_for
+from keyboards.main_menu import ADMIN, CHECK_CATALOG, main_menu_for
+from keyboards.admin_menu import admin_menu
 from services.catalog_check import CatalogCheck, REPORT_TTL, check_rows, has_size, positive_price
 from test_add_media import HEADERS, row
 import test_product_features as product_features
@@ -63,9 +64,12 @@ class CatalogCheckRulesTests(unittest.TestCase):
     def test_admin_menu_is_private_and_does_not_modify_shared_keyboard(self):
         def labels(user):
             return [button.text for line in main_menu_for(user).keyboard for button in line]
-        self.assertIn(CHECK_CATALOG, labels(ADMIN_ID))
+        self.assertIn(ADMIN, labels(ADMIN_ID))
+        self.assertNotIn(CHECK_CATALOG, labels(ADMIN_ID))
         self.assertNotIn(CHECK_CATALOG, labels(1))
-        self.assertEqual(labels(ADMIN_ID).count(CHECK_CATALOG), 1)
+        self.assertEqual(labels(ADMIN_ID).count(ADMIN), 1)
+        self.assertNotIn(ADMIN, labels(1))
+        self.assertEqual([button.text for row in admin_menu.keyboard for button in row].count(CHECK_CATALOG), 1)
         self.assertNotIn(CHECK_CATALOG, [button.text for line in main_menu_for(ADMIN_ID, "group").keyboard
                                        for button in line])
 

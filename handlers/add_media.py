@@ -13,7 +13,8 @@ router = Router(name="add_media")
 
 
 def allowed(message):
-    return message.from_user and is_admin(message.from_user.id) and message.chat.type == "private"
+    return (message.from_user and is_admin(message.from_user.id) and message.chat.type == "private"
+            and message.chat.id == message.from_user.id)
 
 
 def keyboard(draft):

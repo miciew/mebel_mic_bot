@@ -26,6 +26,7 @@ SHARE_COLLECTION = "🔗 Поделиться подборкой"
 MY_COLLECTIONS = "📁 Мои подборки"
 CLEAR_FAVORITES = "Очистить избранное"
 REFINE_SEARCH = "⚙️ Уточнить поиск"
+ADMIN = "🛠 Админка"
 
 search_menu = ReplyKeyboardMarkup(
     keyboard=[
@@ -65,8 +66,7 @@ def main_menu_for(user_id, chat_type="private"):
     if chat_type != "private" or not is_admin(user_id):
         return main_menu
     return main_menu.model_copy(update={
-        "keyboard": [*main_menu.keyboard, [KeyboardButton(text=CHECK_CATALOG),
-                                          KeyboardButton(text=DIAGNOSTICS)]]
+        "keyboard": [*main_menu.keyboard, [KeyboardButton(text=ADMIN)]]
     })
 
 

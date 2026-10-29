@@ -15,7 +15,7 @@ def _llm_log(request_id, message):
 
 
 def ask_llm(system_prompt, user_prompt, temperature=0.2, top_p=None,
-                seed=None):
+                seed=None, *, redact_errors=False, request_timeout=None):
     """
     Отправляет запрос в OpenRouter.
     Если первая бесплатная модель недоступна,
@@ -40,7 +40,8 @@ def ask_llm(system_prompt, user_prompt, temperature=0.2, top_p=None,
                 ],
                 temperature=temperature,
                 top_p=top_p,
-                seed=seed
+                seed=seed,
+                **({"timeout": request_timeout} if request_timeout is not None else {}),
             )
 
             choice = response.choices[0]
@@ -76,7 +77,8 @@ def ask_llm(system_prompt, user_prompt, temperature=0.2, top_p=None,
             _llm_log(
                 request_id,
                 f"Ошибка; модель: {model}; время: {perf_counter() - attempt_started:.2f} с; "
-                f"тип: {type(e).__name__}; HTTP: {getattr(e, 'status_code', None)}; {e}",
+                f"тип: {type(e).__name__}; HTTP: {getattr(e, 'status_code', None)}"
+                + ("" if redact_errors else f"; {e}"),
             )
             last_error = e
             if attempt < len(MODELS):
@@ -88,6 +90,6 @@ def ask_llm(system_prompt, user_prompt, temperature=0.2, top_p=None,
         "success": False,
         "model": None,
         "content": None,
-        "error": str(last_error),
+        "error": type(last_error).__name__ if redact_errors else str(last_error),
     }
 
