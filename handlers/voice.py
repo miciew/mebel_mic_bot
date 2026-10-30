@@ -1,0 +1,188 @@
+"""Один голосовой вход до workflow guard; обработчики получают обычный текст."""
+import asyncio
+import logging
+
+from aiogram import BaseMiddleware
+from aiogram.types import CallbackQuery, Message, User
+
+from config import is_admin
+from services.catalog import get_catalog
+from services.conversation import get_session, clear_session, create_session
+from services.voice_commands import SEARCH, navigation, navigation_intent, requested_screen, search_command
+from services.voice_context import VoiceContexts, interaction
+from services.voice_search import normalize_spoken_search
+from services.voice_transcription import MAX_VOICE_BYTES, VoiceBuffer, VoiceUnavailable
+from services.voice_worker import InvalidVoice
+
+logger = logging.getLogger(__name__)
+
+
+class VoiceInputMiddleware(BaseMiddleware):
+    def __init__(self, contexts: VoiceContexts, *, max_seconds=60, max_pending=3):
+        self.contexts, self.max_seconds = contexts, max_seconds
+        self.max_pending, self.pending = max_pending, set()
+
+    @staticmethod
+    def status(owner, chat, data):
+        service = data.get("admin_workflows")
+        if service is None or not service.store.known(owner):
+            return "client", (), is_admin(owner)
+        mode = service.store.session(owner, chat)["mode"]
+        active = tuple((item.kind, item.token, item.revision, item.target["fingerprint"])
+                       for item in service.active(owner, chat))
+        return mode, active, is_admin(owner)
+
+    @staticmethod
+    def signature(state, status, session):
+        return (state.revision, state.name, status, id(session),
+                session.get("search_revision", 0) if session else None)
+
+    async def __call__(self, handler, event, data):
+        message = event.message if isinstance(event, CallbackQuery) else event
+        user = event.from_user
+        if not isinstance(message, Message) or not user:
+            return await handler(event, data)
+        if message.chat.type != "private" or message.chat.id != user.id:
+            if isinstance(event, Message) and event.voice:
+                await event.answer("Голосовой ввод доступен в личном чате с ботом.")
+                return
+            return await handler(event, data)
+        key = (user.id, message.chat.id)
+        state = self.contexts.get(key)
+        if isinstance(event, Message) and event.voice:
+            if event.message_id in state.seen_voice:
+                return
+            state.seen_voice.append(event.message_id)
+            if key in self.pending:
+                return await event.answer("Дождитесь обработки предыдущего голосового сообщения.")
+            if len(self.pending) >= self.max_pending:
+                return await event.answer("Распознавание занято. Повторите чуть позже или напишите текстом.")
+        state = self.contexts.begin(key)
+        if isinstance(event, Message) and event.voice:
+            self.pending.add(key)
+            try:
+                return await self.voice(handler, event, data, key, state)
+            finally:
+                self.pending.discard(key)
+        token = interaction.set((key, state, state.revision, None))
+        try:
+            return await handler(event, data)
+        finally:
+            interaction.reset(token)
+
+    async def voice(self, handler, message, data, key, state):
+        owner, chat = key
+        transcriber = data.get("voice_transcriber")
+        if transcriber is None:
+            return await message.answer("Голосовой ввод временно недоступен. Напишите текстом.")
+        if (message.voice.duration > self.max_seconds
+                or (message.voice.file_size or 0) > MAX_VOICE_BYTES):
+            return await message.answer(f"Отправьте голосовое сообщение до {self.max_seconds} секунд и 5 МБ.")
+        try:
+            status = self.status(owner, chat, data)
+            if (status[0] == "admin" or status[1]) and not status[2]:
+                return await message.answer("Доступ администратора недоступен.")
+            session = get_session(owner)
+            before = self.signature(state, status, session)
+            await message.answer("🎙 Распознаю голосовое сообщение…")
+            with VoiceBuffer() as buffer:
+                await asyncio.wait_for(message.bot.download(message.voice.file_id, destination=buffer, timeout=20), 25)
+                text = await transcriber.recognize(buffer.getvalue())
+            if (not isinstance(text, str) or not text.strip() or len(text) > 2000
+                    or any(ord(char) < 32 and char not in "\n\r\t" for char in text)):
+                raise InvalidVoice("Не удалось разобрать речь. Повторите запись или напишите текстом.")
+            text = text.strip()
+            if (self.contexts.items.get(key) is not state
+                    or before != self.signature(state, self.status(owner, chat, data), get_session(owner))):
+                return await message.answer("Раздел или данные изменились во время распознавания. "
+                                            "Голосовое сообщение не применено. Повторите его в текущем разделе.")
+        except (InvalidVoice, VoiceUnavailable) as error:
+            return await message.answer(str(error), parse_mode=None)
+        except Exception as error:
+            logger.warning("Голосовой ввод недоступен (%s)", type(error).__name__)
+            return await message.answer("Не удалось обработать голосовое сообщение. Повторите позже или напишите текстом.")
+
+        command = navigation(text, state.name)
+        search_text = search_command(text) if command is None else None
+        if search_text == "":
+            command = SEARCH
+        new_search = search_text is not None and command is None
+        if command is not None:
+            if command.admin_only and not status[2]:
+                return await message.answer("Эта команда доступна только администратору.")
+            if command.client_only and status[0] == "admin" and not status[1]:
+                return await message.answer("Сначала выйдите из админки: нажмите «Выйти из админки» "
+                                            "или произнесите эту команду.")
+            translated, reply = command.text, None
+        else:
+            if navigation_intent(text):
+                return await message.answer("Не удалось определить раздел в команде: «" + text + "». "
+                                            "Повторите, например: «Открой избранное», «Главное меню» или «Начать поиск».",
+                                            parse_mode=None)
+            if status[1]:
+                return await message.answer("В текущей операции голосовое заполнение пока не подключено. "
+                                            "Напишите данные текстом. Черновик сохранён.")
+            if status[0] == "admin":
+                return await message.answer("Вы в админке. Можно голосом открыть раздел или выйти из админки. "
+                                            "Для поиска товаров сначала выйдите и откройте поиск.")
+            if (not new_search and (state.name != "search" or session is None)) or text.startswith("/"):
+                return await message.answer("Для голосового поиска сначала откройте «Поиск мебели» "
+                                            "или скажите «Начать поиск». Можно также сказать «Открой избранное» "
+                                            "или «Главное меню».")
+            try:
+                translated = normalize_spoken_search(search_text if new_search else text, get_catalog())
+            except ValueError:
+                return await message.answer("Не удалось разобрать сумму в голосовом запросе. Уточните её текстом.")
+            reply = None
+            # Свой бюджет использует тот же обработчик ответа, что и обычное сообщение.
+            prompt = ((session.get("refinement") or {}).get("budget_prompt") if session and not new_search else None)
+            if prompt:
+                from handlers.search_refinement import BUDGET_PROMPT
+                reply = Message(message_id=prompt, date=message.date, chat=message.chat,
+                                from_user=User(id=message.bot.id, is_bot=True, first_name="Bot"),
+                                text=BUDGET_PROMPT).as_(message.bot)
+        await message.answer("🎙 Распознано: " + text, parse_mode=None)
+        try:
+            unchanged = (self.contexts.items.get(key) is state
+                         and before == self.signature(state, self.status(owner, chat, data), get_session(owner)))
+        except Exception:
+            unchanged = False
+        if not unchanged:
+            return await message.answer("Раздел изменился. Голосовое сообщение не применено; повторите его.")
+        # Не создаём Update заново: тот же пользователь/чат и прежний workflow guard.
+        converted = message.model_copy(update={"voice": None, "text": translated,
+                                                "entities": [], "reply_to_message": reply}).as_(message.bot)
+        forwarded = dict(data, voice_expected=(key, state, state.revision), voice_new_search=new_search)
+        token = interaction.set((key, state, state.revision, None))
+        try:
+            return await handler(converted, forwarded)
+        finally:
+            interaction.reset(token)
+
+
+class VoiceDispatchGuard(BaseMiddleware):
+    """После административного guard, до маршрутизации текста и его записи в черновики."""
+    def __init__(self, contexts):
+        self.contexts = contexts
+
+    async def __call__(self, handler, event, data):
+        expected = data.get("voice_expected")
+        if expected:
+            key, state, revision = expected
+            if self.contexts.items.get(key) is not state or state.revision != revision:
+                return await event.answer("Раздел изменился. Голосовое сообщение не применено; повторите его.")
+            if data.get("voice_new_search"):
+                mode, active, _ = VoiceInputMiddleware.status(key[0], key[1], data)
+                if mode == "admin" or active:
+                    return await event.answer("Для поиска товаров сначала завершите текущую операцию и выйдите из админки.")
+                # Только явная голосовая команда начинает новый поиск; текстовые сценарии не затрагиваются.
+                clear_session(key[0])
+                create_session(key[0])["search_mode"] = "unified"
+        scope = interaction.get()
+        if not scope:
+            return await handler(event, data)
+        token = interaction.set((*scope[:3], requested_screen(event.text or "") if isinstance(event, Message) else None))
+        try:
+            return await handler(event, data)
+        finally:
+            interaction.reset(token)
