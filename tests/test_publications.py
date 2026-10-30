@@ -292,14 +292,21 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
         self.bot.send_photo.assert_not_called()
 
     async def test_album_and_long_text_are_one_product(self):
+        self.sheets.routes.append(({"спальня"}, "@channel_two"))
         self.sheets.products[0]["Фото"] = "\n".join(f"https://example.test/{i}.jpg" for i in range(11))
         self.sheets.products[0]["Описание"] = "x" * 5000
         await self.publisher.publish(self.bot)
-        self.bot.send_media_group.assert_awaited_once()
-        self.bot.send_photo.assert_awaited_once()
+        self.assertEqual(self.bot.send_media_group.await_count, 2)
+        self.assertEqual(self.bot.send_photo.await_count, 2)
         channel_texts = [c.args[1] for c in self.bot.send_message.call_args_list if c.args[0] == -100123]
         self.assertEqual("".join(channel_texts), format_channel_product(self.sheets.products[0]))
         self.assertEqual(self.sheets.products[1][STATUS], "опубликовать")
+        notices = [call.args[1] for call in self.bot.send_message.call_args_list
+                   if call.args[0] == ADMIN_ID and "✅ Товар опубликован" in call.args[1]]
+        self.assertEqual(len(notices), 1)
+        links = [line for line in notices[0].splitlines() if line.startswith("https://t.me/")]
+        self.assertEqual(links, ["https://t.me/c/123/20", "https://t.me/c/456/20"])
+        self.assertEqual(len(self.store.step("125", -100123, 0)["messages"]), 10)
 
     async def test_concurrent_command_rejected(self):
         async with self.publisher.lock:
