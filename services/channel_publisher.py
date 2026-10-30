@@ -350,9 +350,8 @@ class ChannelPublisher:
         links = []
         for channel in payload["channels"]:
             links.append(channel["title"] + ":")
-            for index in range(len(payload["plan"])):
-                for message_id in self.store.step(identifier, channel["id"], index)["messages"]:
-                    links.append(f"https://t.me/c/{str(channel['id'])[4:]}/{message_id}")
+            message_id = self.store.step(identifier, channel["id"], 0)["messages"][0]
+            links.append(f"https://t.me/c/{str(channel['id'])[4:]}/{message_id}")
         notice_id = identifier + (":" + payload["run_id"] if payload.get("run_id") else "")
         self.notice("success:" + notice_id,
                     f"✅ Товар опубликован\nНазвание: {payload['name']}\nID: #{identifier}\n\n" + "\n".join(links))
