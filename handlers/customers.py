@@ -74,7 +74,7 @@ async def show_card(message, owner, workflow, identifier):
     text += f"\n\nЗаказов: {len(card['orders'])}\nАктивных: {card['active_count']}\nОстаток по активным: {balance}"
     await output(message, text, [[("📦 Заказы", prefix + "orders"), ("✏️ Изменить", prefix + "edit")],
         [("👥 Поручитель", prefix + "guarantor"), ("🔄 Статус", prefix + "status")],
-        [("🕓 История", prefix + "history")], [("◀️ Клиенты", "cu:home"), ("◀️ Админка", "am:home")]])
+        [("🕓 История", prefix + "history"), ("➕ Новый заказ", prefix + "order")], [("◀️ Клиенты", "cu:home"), ("◀️ Админка", "am:home")]])
 
 
 async def show_results(message, owner, workflow, token, page=0):
@@ -238,7 +238,7 @@ async def customers_home(message: Message, customer_workflow=None):
 
 
 @router.callback_query(F.data.startswith("cu:"))
-async def navigation(callback: CallbackQuery, customer_workflow=None):
+async def navigation(callback: CallbackQuery, customer_workflow=None, order_workflow=None):
     owner, message, workflow = callback.from_user.id, callback.message, customer_workflow
     if not permitted(owner, message, workflow):
         return await callback.answer("Доступно администратору в личном чате через админку.", show_alert=True)
@@ -272,6 +272,10 @@ async def navigation(callback: CallbackQuery, customer_workflow=None):
         if view["action"] != "card":
             raise DraftError("Откройте карточку клиента заново.")
         identifier = payload["customer_id"]
+        if action == "order" and order_workflow:
+            from .orders import show_draft as show_order
+            draft = await order_workflow.start(owner, message.chat.id, callback.from_user.full_name, customer_id=identifier)
+            return await show_order(message, draft, order_workflow)
         if action in ("edit", "assign", "blacklist", "unblacklist"):
             draft = await workflow.start(owner, message.chat.id, callback.from_user.full_name, identifier=identifier,
                                          status_target=action if action in ("blacklist", "unblacklist") else None)
@@ -291,6 +295,11 @@ async def navigation(callback: CallbackQuery, customer_workflow=None):
             await output(message, "Поручитель:\n" + (reference(card["guarantor"]) if card["guarantor"] else "Не назначен"),
                 [[("✏️ Изменить поручителя", prefix + "assign")]] + back)
         elif action == "orders":
+            if order_workflow:
+                from .orders import show_results as show_orders
+                token = workflow.store.view(owner, message.chat.id, "order_results",
+                    {"identifiers": [o["order_id"] for o in card["orders"]]})
+                return await show_orders(message, owner, order_workflow, token)
             lines = [f"{o['order_id']}\n{o['status']}\nИтого: {o.get('total') or 0} ₽" for o in card["orders"]]
             await output(message, "📦 Заказы клиента\n\n" + ("\n\n".join(lines) if lines else "Заказов пока нет."), back)
         elif action == "history":

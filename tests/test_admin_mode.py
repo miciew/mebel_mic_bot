@@ -276,6 +276,26 @@ class AdminModeRoutingTests(product_features.ProductFeaturesRoutingTests):
         self.assertIsNone(self.drafts.active(ADMIN_ID, ADMIN_ID))
         self.assertEqual(self.mode(), "client")
 
+    async def test_quick_prices_respect_crm_workflow_guard(self):
+        await self.send(ADMIN, user=ADMIN_ID)
+        draft = self.drafts.create(ADMIN_ID, ADMIN_ID, "create_order", {"items": ["125"]})
+        for action in ("price", "wholesale"):
+            await self.press(f"adm:{action}:125", user=ADMIN_ID)
+            self.assertIsNone(self.editor.store.get(ADMIN_ID))
+            self.assertEqual(self.drafts.active(ADMIN_ID, ADMIN_ID), draft)
+            self.assertIn("незаверш", self.messages[-1].text)
+
+    async def test_revoked_admin_cannot_enter_or_submit_quick_price(self):
+        from test_edit_product import sheets
+        self.editor.sheets = sheets()
+        await self.press("adm:price:125", user=ADMIN_ID)
+        draft = self.editor.store.get(ADMIN_ID)
+        with patch("config.ADMIN_IDS", []):
+            await self.send("30к", user=ADMIN_ID)
+            await self.press("adm:wholesale:125", user=ADMIN_ID)
+        self.assertEqual(self.editor.store.get(ADMIN_ID), draft)
+        self.assertEqual(self.editor.sheets.writes, [])
+
     async def test_two_admins_keep_separate_drafts_and_cannot_use_foreign_prompt(self):
         other = ADMIN_ID + 1
         with patch("config.ADMIN_IDS", [ADMIN_ID, other]):

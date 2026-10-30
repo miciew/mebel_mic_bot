@@ -61,7 +61,7 @@ async def leave(message, owner, service):
     await message.answer("Вы вышли из админки.", reply_markup=main_menu_for(owner, message.chat.type))
 
 
-async def resume(message, owner, service, workflow, customer_workflow=None):
+async def resume(message, owner, service, workflow, customer_workflow=None, order_workflow=None):
     if workflow.legacy:
         from handlers import add_product, add_media, edit_product
         show = {"add_product": add_product.show, "edit_product": edit_product.show,
@@ -74,6 +74,12 @@ async def resume(message, owner, service, workflow, customer_workflow=None):
             await show_draft(message, workflow.draft, customer_workflow)
         except Exception as error:
             await failure(message, owner, customer_workflow, error)
+    elif workflow.kind == "create_order" and order_workflow:
+        from handlers.orders import show_draft, failure
+        try:
+            await show_draft(message, workflow.draft, order_workflow)
+        except Exception as error:
+            await failure(message, owner, order_workflow, error)
     else:
         # Следующие этапы подключают свои обработчики к этому же persistent draft.
         await message.answer(f"Черновик «{LABELS.get(workflow.kind, 'Операция')}» сохранён. "
@@ -136,7 +142,7 @@ async def navigation(callback: CallbackQuery, admin_workflows=None):
 
 
 @router.callback_query(F.data.startswith("ap:"))
-async def confirmation(callback: CallbackQuery, admin_workflows=None, customer_workflow=None):
+async def confirmation(callback: CallbackQuery, admin_workflows=None, customer_workflow=None, order_workflow=None):
     owner, message = callback.from_user.id, callback.message
     if not allowed(owner, message) or admin_workflows is None:
         await callback.answer("Доступно только администратору в личном чате", show_alert=True)
@@ -155,7 +161,7 @@ async def confirmation(callback: CallbackQuery, admin_workflows=None, customer_w
     await callback.answer()
     if action == "continue":
         admin_workflows.store.consume_prompt(owner, message.chat.id, token)
-        await resume(message, owner, admin_workflows, workflow, customer_workflow)
+        await resume(message, owner, admin_workflows, workflow, customer_workflow, order_workflow)
         return
     try:
         result = await admin_workflows.cancel(owner, message.chat.id, prompt["target"])

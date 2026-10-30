@@ -209,7 +209,8 @@ class ProductFeaturesRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.identifiers(1), ["125"])
 
     async def test_private_access_and_callback_owner_are_checked(self):
-        for data in ("fav:add:125", "adm:media:125", "adm:main:125", "adm:edit:125"):
+        for data in ("fav:add:125", "adm:media:125", "adm:main:125", "adm:edit:125",
+                     "adm:price:125", "adm:wholesale:125"):
             for kwargs in ({"user": ADMIN_ID, "chat_type": "group"},
                            {"user": ADMIN_ID, "chat_id": 98765},
                            {"user": 1, "chat_id": ADMIN_ID}):
@@ -232,6 +233,63 @@ class ProductFeaturesRoutingTests(unittest.IsolatedAsyncioTestCase):
             await self.press("product:details:125", user=user, message=self.messages[-1])
             self.assertEqual(any((button.callback_data or "").startswith("adm:") for button in self.buttons()), user == ADMIN_ID)
 
+    async def test_quick_price_buttons_follow_edit_and_are_not_shown_to_buyers(self):
+        markup = product_keyboard("125", whatsapp_url="https://example.test", admin=True)
+        rows = markup.inline_keyboard
+        index = next(i for i, row in enumerate(rows) if any(b.callback_data == "adm:edit:125" for b in row))
+        self.assertEqual([b.text for b in rows[index + 1]], ["✏️ Изменить цену", "✏️ Изменить опт цену"])
+        for personal, admin in ((True, False), (False, True)):
+            markup = product_keyboard("125", whatsapp_url="https://example.test", personal=personal, admin=admin)
+            self.assertFalse(any((b.callback_data or "").startswith("adm:") for row in markup.inline_keyboard for b in row))
+
+    async def test_quick_prices_save_immediately_to_exactly_one_field(self):
+        from test_edit_product import sheets
+        self.editor.sheets = sheets()
+        for action, field, amount in (("price", "Цена", "30к"), ("wholesale", "Опт цена", "30,5к")):
+            before = self.editor.sheets.existing_target("125")[1]["product"]
+            await self.press(f"adm:{action}:125", user=ADMIN_ID)
+            label = "Текущая цена" if field == "Цена" else "Текущая опт цена"
+            self.assertEqual(self.messages[-1].text,
+                             f"Товар 125: Диван Милан\n{label}: {before[field]} руб\n\nПришлите новую цену.")
+            self.assertEqual([b.text for b in self.buttons()], ["Отмена"])
+            await self.send(amount, user=ADMIN_ID)
+            after = self.editor.sheets.existing_target("125")[1]["product"]
+            expected = "30000" if action == "price" else "30500"
+            self.assertEqual(after, dict(before, **{field: expected}))
+            self.assertEqual(self.editor.store.get(ADMIN_ID)["stage"], "complete")
+            self.assertIn("✅", self.messages[-1].text)
+            self.assertIn(field, self.messages[-1].text)
+        self.assertEqual(len(self.editor.sheets.writes), 2)
+
+    async def test_quick_price_invalid_input_cancel_and_stale_buttons(self):
+        from test_edit_product import sheets
+        self.editor.sheets = sheets()
+        await self.press("adm:price:125", user=ADMIN_ID)
+        cancel = self.buttons()[0].callback_data
+        await self.send("30–35к", user=ADMIN_ID)
+        self.assertEqual(self.editor.store.get(ADMIN_ID)["changes"], {})
+        self.assertIn("Пришлите новую цену.", self.messages[-1].text)
+        await self.press(cancel, user=ADMIN_ID)
+        self.assertEqual(self.editor.store.get(ADMIN_ID)["stage"], "cancelled")
+        await self.press("adm:wholesale:125", user=ADMIN_ID)
+        draft = self.editor.store.get(ADMIN_ID)
+        await self.press(cancel, user=ADMIN_ID)
+        self.assertEqual(self.editor.store.get(ADMIN_ID), draft)
+        self.assertEqual(self.editor.sheets.writes, [])
+
+    async def test_quick_price_retry_after_lost_response_is_idempotent(self):
+        from test_edit_product import sheets
+        self.editor.sheets = sheets()
+        await self.press("adm:wholesale:125", user=ADMIN_ID)
+        self.editor.sheets.lose_response = True
+        await self.send("30к", user=ADMIN_ID)
+        self.assertEqual(self.editor.store.get(ADMIN_ID)["stage"], "saving")
+        retry = next(b.callback_data for b in self.buttons() if b.text == "Повторить сохранение")
+        await self.press(retry, user=ADMIN_ID)
+        await self.press(retry, user=ADMIN_ID)
+        self.assertEqual(self.editor.store.get(ADMIN_ID)["stage"], "complete")
+        self.assertEqual(len(self.editor.sheets.writes), 1)
+
     async def test_admin_media_button_opens_existing_workflow_with_real_owner(self):
         await self.press("adm:media:125", user=1)
         self.assertIsNone(self.media.store.get(1))
@@ -250,7 +308,7 @@ class ProductFeaturesRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.editor.store.get(ADMIN_ID))
         await self.send("/add_product", user=ADMIN_ID)
         token = self.creator.store.get(ADMIN_ID)["token"]
-        for action in ("media", "main", "edit"):
+        for action in ("media", "main", "edit", "price", "wholesale"):
             await self.press(f"adm:{action}:125", user=ADMIN_ID)
         self.assertEqual(self.creator.store.get(ADMIN_ID)["token"], token)
         self.assertIsNone(self.media.store.get(ADMIN_ID))

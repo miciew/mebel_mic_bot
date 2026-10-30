@@ -44,6 +44,10 @@ from services.crm.drafts import CRMDrafts
 from services.crm.customers import CustomerService
 from services.crm.customer_workflow import CustomerWorkflow
 from services.crm.customer_parser import parse_customer
+from services.crm.orders import OrderService
+from services.crm.order_catalog import OrderCatalog
+from services.crm.order_workflow import OrderWorkflow
+from handlers.orders import router as orders_router
 from handlers.customers import router as customers_router
 from services.admin_workflows import AdminWorkflows
 from handlers.admin_mode import router as admin_mode_router
@@ -190,6 +194,9 @@ async def main():
     dp["customer_workflow"] = CustomerWorkflow(
         CustomerService(crm_repository), admin_workflows, parser=parse_customer,
     ) if crm_repository else None
+    dp["order_workflow"] = OrderWorkflow(
+        OrderService(dp["customer_workflow"].customers, OrderCatalog(get_catalog)), admin_workflows,
+    ) if crm_repository else None
     admin_guard = AdminWorkflowMiddleware(admin_workflows)
     dp.message.outer_middleware(admin_guard)
     dp.callback_query.outer_middleware(admin_guard)
@@ -199,6 +206,7 @@ async def main():
 
     # Порядок подключения важен
     dp.include_router(customers_router)
+    dp.include_router(orders_router)
     dp.include_router(admin_mode_router)
     dp.include_router(product_actions_router)
     dp.include_router(catalog_check_router)

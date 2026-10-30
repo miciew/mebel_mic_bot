@@ -21,7 +21,7 @@ from services.product_drafts import ProductDrafts
 from services.product_edit import parse_product_patch, normalize_product_patch
 from services.product_edit_drafts import ProductEditDrafts
 from services.product_editing import ProductEditing
-from services.product_parser import EDIT_FIELDS
+from services.product_parser import EDIT_FIELDS, numeric_price
 from test_add_product import MemorySheets, HEADERS, row
 
 
@@ -36,6 +36,19 @@ def message(identifier, text):
 
 
 class ProductPatchTests(unittest.TestCase):
+    def test_quick_price_formats_and_ambiguous_input(self):
+        for text, expected in (("30к", 30000), ("30 к", 30000), ("30К", 30000),
+                               ("30 тыс.", 30000), ("30 тысяч", 30000), ("30,5к", 30500),
+                               ("30.5к", 30500), ("30000", 30000), ("30 000", 30000),
+                               ("30 000 руб", 30000), ("30 000 ₽", 30000), ("0", 0)):
+            with self.subTest(text=text):
+                self.assertEqual(numeric_price(text), expected)
+                self.assertIsInstance(numeric_price(text), int)
+        for text in ("30–35к", "30-35к", "от 30к", "-30к", "NaN", "", "Цена: 30к",
+                     "30к\nОпт цена: 1", "30к 35к"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                numeric_price(text)
+
     def test_missing_keys_and_explicit_empty_values_are_distinct(self):
         changes = parse_product_patch("Цена: 47000\nЦвет:   \nПодкатегория:")
         self.assertEqual(changes, {"Цена": 47000, "Цвет": "", "Подкатегория": ""})
@@ -158,6 +171,46 @@ class ProductEditingTests(unittest.IsolatedAsyncioTestCase):
     async def draft(self, text="Цена: 47000\nЦвет:\nПодкатегория:", owner=ADMIN_ID):
         await self.service.begin(owner, owner, "125")
         return self.service.collect(owner, message(1, text))
+
+    async def test_quick_price_mode_survives_restart_and_changes_only_selected_field(self):
+        for index, field in enumerate(("Цена", "Опт цена")):
+            before = self.sheets.existing_target("125")[1]["product"]
+            await self.service.begin(ADMIN_ID, ADMIN_ID, "125", price_field=field)
+            restarted = ProductEditing(self.sheets, ProductEditDrafts(self.path), refresh=self.refresh)
+            self.assertEqual(restarted.current(ADMIN_ID)["price_field"], field)
+            draft = restarted.collect(ADMIN_ID, message(index + 1, "30,5к"))
+            await restarted.save(ADMIN_ID, draft)
+            after = self.sheets.existing_target("125")[1]["product"]
+            self.assertEqual(after, dict(before, **{field: "30500"}))
+            self.assertEqual(len(self.sheets.writes[-1]["data"]), 1)
+
+    async def test_quick_price_rejects_patch_and_mode_switch_without_losing_draft(self):
+        draft = await self.service.begin(ADMIN_ID, ADMIN_ID, "125", price_field="Цена")
+        for text in ("30–35к", "Цена: 30к\nОпт цена: 1", "Цвет: белый"):
+            with self.assertRaises(ValueError):
+                self.service.collect(ADMIN_ID, message(1, text))
+            self.assertEqual(self.service.current(ADMIN_ID), draft)
+        for field in (None, "Опт цена", "Цвет"):
+            with self.assertRaises(ValueError):
+                await self.service.begin(ADMIN_ID, ADMIN_ID, "125", price_field=field)
+        self.assertEqual((await self.service.begin(ADMIN_ID, ADMIN_ID, ""))["token"], draft["token"])
+        await self.service.cancel(ADMIN_ID, draft)
+        self.assertEqual(self.sheets.writes, [])
+
+    async def test_quick_price_lost_response_retries_without_second_write(self):
+        await self.service.begin(ADMIN_ID, ADMIN_ID, "125", price_field="Опт цена")
+        draft = self.service.collect(ADMIN_ID, message(1, "30к"))
+        self.sheets.lose_response = True
+        with self.assertRaises(TimeoutError):
+            await self.service.save(ADMIN_ID, draft)
+        restarted = ProductEditing(self.sheets, ProductEditDrafts(self.path), refresh=self.refresh)
+        with self.assertRaisesRegex(ValueError, "Повторить сохранение"):
+            restarted.collect(ADMIN_ID, message(2, "1"))
+        self.assertEqual(restarted.current(ADMIN_ID)["changes"], {"Опт цена": 30000})
+        result = await restarted.save(ADMIN_ID, restarted.current(ADMIN_ID))
+        self.assertEqual(result["stage"], "complete")
+        self.assertEqual(len(self.sheets.writes), 1)
+        self.assertEqual(self.sheets.existing_target("125")[1]["product"]["Цена"], "45000")
 
     async def test_partial_patch_restart_and_multiple_messages(self):
         draft = await self.draft()

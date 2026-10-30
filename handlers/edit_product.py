@@ -19,15 +19,22 @@ def allowed(message):
 
 def keyboard(draft):
     prefix = f"edt:{draft['token']}:{draft['revision']}:"
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="Готово", callback_data=prefix + "save"),
-        InlineKeyboardButton(text="Отмена", callback_data=prefix + "cancel"),
-    ]])
+    buttons = []
+    if not draft.get("price_field") or draft["changes"]:
+        buttons.append(InlineKeyboardButton(text="Повторить сохранение" if draft.get("price_field") else "Готово",
+                                            callback_data=prefix + "save"))
+    buttons.append(InlineKeyboardButton(text="Отмена", callback_data=prefix + "cancel"))
+    return InlineKeyboardMarkup(inline_keyboard=[buttons])
 
 
 async def show(message, draft):
+    field = draft.get("price_field")
     if draft["stage"] == "complete":
         text = f"✅ Изменения товара ID {draft['identifier']} сохранены."
+        if field:
+            value = f"{draft['write_changes'][field]:,}".replace(",", " ")
+            text = (f"✅ Товар ID {draft['identifier']}\n"
+                    f"{field}: {draft['product'].get(field, '') or '(пусто)'} → {value} ₽")
         if not draft.get("cache_refreshed"):
             text += "\nКаталог обновится при следующем автоматическом обновлении."
     elif draft["stage"] == "cancelled":
@@ -37,7 +44,18 @@ async def show(message, draft):
                     f"Проверьте текущие значения товара командой /edit_product {draft['identifier']}.")
     elif draft["stage"] == "saving":
         text = (f"Запись правок ID {draft['identifier']} не завершена. "
-                "Нажмите «Готово», чтобы проверить результат и продолжить сохранение.")
+                f"Нажмите «{'Повторить сохранение' if field else 'Готово'}», "
+                "чтобы проверить результат и продолжить сохранение.")
+    elif field:
+        title = " ".join(str(draft["product"].get(key, "") or "").strip()
+                         for key in ("Категория", "Название")).strip()
+        label = "Текущая цена" if field == "Цена" else "Текущая опт цена"
+        text = (f"Товар {draft['identifier']}: {title}\n"
+                f"{label}: {draft['product'].get(field, '') or '(пусто)'} руб\n\n"
+                "Пришлите новую цену.")
+        if draft["changes"]:
+            value = ProductEditing.preview(draft)[field]
+            text += f"\nОжидает сохранения: {value} ₽. Можно повторить сохранение или исправить сумму."
     elif draft["changes"]:
         changes = ProductEditing.preview(draft)
         text = f"Приняты изменения товара ID {draft['identifier']}:\n\n" + "\n".join(
@@ -62,7 +80,10 @@ async def report_error(message, service, error, owner):
     await message.answer(service.reason(error), parse_mode=None)
     draft = service.store.get(owner)
     if draft and draft["stage"] not in ("complete", "cancelled"):
-        await message.answer("Черновик правок сохранён.", reply_markup=keyboard(draft))
+        if draft.get("price_field"):
+            await show(message, draft)
+        else:
+            await message.answer("Черновик правок сохранён.", reply_markup=keyboard(draft))
 
 
 @router.message(Command("edit_product"))
@@ -129,7 +150,10 @@ async def collect(message: Message, product_editor: ProductEditing):
                 else:
                     STAGE.set("collect_product_edit")
                     draft = product_editor.collect(owner, message)
-                    await show(message, draft)
+                    if draft.get("price_field"):
+                        await act(message, product_editor, owner, draft, "save")
+                    else:
+                        await show(message, draft)
         except Exception as error:
             await report_error(message, product_editor, error, owner)
 

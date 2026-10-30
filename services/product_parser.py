@@ -36,8 +36,8 @@ def numeric_price(value):
         raise ValueError("Слишком длинное поле «Цена»")
     text = re.sub(r"\s*(?:₽|руб\.?|рублей|рубля|р\.)\s*$", "", text).strip()
     multiplier = Decimal(1)
-    if re.search(r"\s*(?:тыс\.?|тысяч[аи]?)$", text):
-        text = re.sub(r"\s*(?:тыс\.?|тысяч[аи]?)$", "", text).strip()
+    if re.search(r"\s*(?:к|тыс\.?|тысяч[аи]?)$", text):
+        text = re.sub(r"\s*(?:к|тыс\.?|тысяч[аи]?)$", "", text).strip()
         multiplier = Decimal(1000)
     # Пробелы и точки между группами из трёх цифр — разделители тысяч.
     if re.fullmatch(r"\d{1,3}(?:\s\d{3})+(?:[.,]\d{1,2})?", text):

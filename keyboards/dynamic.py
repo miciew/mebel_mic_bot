@@ -106,6 +106,8 @@ def product_action_rows(product_id, *, admin=False, favorite=False, personal=Tru
             [InlineKeyboardButton(text="📷 Добавить фото", callback_data=f"adm:media:{token}"),
              InlineKeyboardButton(text="⭐ Главное фото", callback_data=f"adm:main:{token}")],
             [InlineKeyboardButton(text="✏️ Изменить товар", callback_data=f"adm:edit:{token}")],
+            [InlineKeyboardButton(text="✏️ Изменить цену", callback_data=f"adm:price:{token}"),
+             InlineKeyboardButton(text="✏️ Изменить опт цену", callback_data=f"adm:wholesale:{token}")],
         ])
     return rows
 

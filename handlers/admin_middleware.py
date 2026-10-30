@@ -19,7 +19,7 @@ ENTRY_COMMANDS = {"/add_product": "add_product", "/edit_product": "edit_product"
 ADMIN_COMMANDS = frozenset((*ENTRY_COMMANDS, "/admin", "/exit_admin", "/check_catalog", "/diagnostics", "/status",
                             "/publish", "/publish_id", "/publish_preview", "/publish_resolve", "/republish",
                             "/clear_cache", "/reindex_photos", "/photo_index_status"))
-ADMIN_PREFIXES = ("am:", "ap:", "adm:", "add:", "edt:", "med:", "chk:", "diag:", "repub:", "cu:", "cd:")
+ADMIN_PREFIXES = ("am:", "ap:", "adm:", "add:", "edt:", "med:", "chk:", "diag:", "repub:", "cu:", "cd:", "oc:", "od:")
 CONTINUATIONS = {"add:": "add_product", "edt:": "edit_product", "med:": "add_media"}
 RESERVED_CLIENT = frozenset(("🔎 Поиск мебели", "🔎 Подобрать мебель", "📚 Каталог", "⭐ Избранное",
     "💳 Условия рассрочки", "📱 Менеджер", "📷 Поиск по фото", "🔄 Новый поиск", "⚙️ Уточнить поиск",
@@ -38,7 +38,8 @@ def entry(event):
     data = event.data or ""
     if data.startswith("adm:"):
         action = data.split(":")[1]
-        return {"edit": "edit_product", "media": "add_media", "main": "main_photo"}.get(action)
+        return {"edit": "edit_product", "price": "edit_product", "wholesale": "edit_product",
+                "media": "add_media", "main": "main_photo"}.get(action)
     if data.startswith("chk:"):
         parts = data.split(":")
         if len(parts) > 2:
@@ -127,9 +128,11 @@ class AdminWorkflowMiddleware(BaseMiddleware):
                       or callback_data in ("am:home", "am:exit"))
         if management:
             return await handler(event, data)
-        if active and callback_data.startswith(("cu:", "cd:")):
-            customers = len(active) == 1 and active[0].kind in ("create_customer", "edit_customer")
-            if callback_data.startswith("cu:") or not customers:
+        if active and callback_data.startswith(("cu:", "cd:", "oc:", "od:")):
+            continuation = (len(active) == 1 and (
+                callback_data.startswith("cd:") and active[0].kind in ("create_customer", "edit_customer")
+                or callback_data.startswith("od:") and active[0].kind == "create_order"))
+            if not continuation:
                 await event.answer("У вас уже есть незавершённая операция")
                 return await admin_mode.pending(message, owner, self.service)
         requested = entry(event)
@@ -157,7 +160,7 @@ class AdminWorkflowMiddleware(BaseMiddleware):
                 return await handler(event, data)
             return await self.deny(event, "Вы в административном режиме. Используйте меню админки или выйдите из неё.")
         if active:
-            customer_input = len(active) == 1 and active[0].kind in ("create_customer", "edit_customer")
+            customer_input = len(active) == 1 and active[0].kind in ("create_customer", "edit_customer", "create_order")
             if (len(active) != 1 or not (active[0].legacy or customer_input) or text in RESERVED_CLIENT or text in SECTIONS
                     or cmd and cmd not in (("/cancel", "/done") if customer_input else (*ENTRY_COMMANDS, "/cancel", "/done"))):
                 return await admin_mode.pending(message, owner, self.service)
@@ -165,6 +168,6 @@ class AdminWorkflowMiddleware(BaseMiddleware):
         if text in SECTIONS or cmd in ADMIN_COMMANDS:
             return await handler(event, data)
         selected_input = self.service.store.input(owner, message.chat.id)
-        if selected_input and selected_input["action"] == "customer_search" and not cmd and text not in RESERVED_CLIENT:
+        if selected_input and selected_input["action"] in ("customer_search", "order_search") and not cmd and text not in RESERVED_CLIENT:
             return await handler(event, data)
         await message.answer("Выберите действие в административном меню.", reply_markup=admin_menu)

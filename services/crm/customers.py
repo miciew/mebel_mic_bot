@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from .customer_fields import CustomerError, LABELS, format_date, normalize_customer, normalize_phone, search_customers
+from .customer_fields import CustomerError, LABELS, format_date, normalize_customer, normalize_phone, normalize_phones, search_customers
 from .customer_status import BLACKLIST, NEW, status_after_unblacklist
 from .repository import AuditEntry, Mutation, Operation, CRMRepository
 from .schema import CANCELLED_ORDERS, ConflictError
@@ -29,6 +29,24 @@ class CustomerService:
     def search(self, query, *, snapshot=None):
         snapshot = snapshot or self.snapshot()
         return search_customers(list(snapshot.records["customers"].values()), query)
+
+    def search_for_order(self, query, *, snapshot=None):
+        """Основной номер исключает дополнительные совпадения только при выборе клиента заказа."""
+        snapshot = snapshot or self.snapshot()
+        try:
+            phone = normalize_phone(query)
+        except CustomerError:
+            return self.search(query, snapshot=snapshot), "query"
+        customers = list(snapshot.records["customers"].values())
+        primary = [customer for customer in customers if customer.get("phone") and normalize_phone(customer["phone"]) == phone]
+        if len(primary) > 1:
+            raise CustomerError("Основной телефон повторяется у нескольких клиентов. Проверьте данные CRM.")
+        if primary:
+            return primary, "primary_phone"
+        additional = [customer for customer in customers
+                      if phone in normalize_phones(customer.get("extra_phones", "")).splitlines()]
+        additional.sort(key=lambda customer: (customer["name"].casefold().replace("ё", "е"), customer["customer_id"]))
+        return additional, "additional_phone"
 
     def validate(self, values, snapshot, identifier=None):
         result = normalize_customer(values, today=self.today())
