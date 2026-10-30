@@ -104,3 +104,11 @@ PHOTO_SEARCH_QUEUE_SIZE = max(1, int(os.getenv("PHOTO_SEARCH_QUEUE_SIZE", "8")))
 PHOTO_SEARCH_CPU_THREADS = max(1, int(os.getenv("PHOTO_SEARCH_CPU_THREADS", "2")))
 PHOTO_SEARCH_TIMEOUT = max(30, int(os.getenv("PHOTO_SEARCH_TIMEOUT", "180")))
 PHOTO_SEARCH_RECHECK_SECONDS = max(60, int(os.getenv("PHOTO_SEARCH_RECHECK_SECONDS", "86400")))
+
+# Голосовой ввод: локальная модель, один CPU-процесс и ограниченная очередь.
+VOICE_MODEL = os.getenv("VOICE_MODEL", "medium")
+VOICE_MODEL_CACHE = Path(os.getenv("VOICE_MODEL_CACHE", str(PROJECT_DIR / "data/models/speech")))
+VOICE_CPU_THREADS = max(1, int(os.getenv("VOICE_CPU_THREADS", "2")))
+VOICE_TIMEOUT = max(10, int(os.getenv("VOICE_TIMEOUT", "240")))
+VOICE_MAX_SECONDS = max(1, min(60, int(os.getenv("VOICE_MAX_SECONDS", "60"))))
+VOICE_QUEUE_SIZE = max(1, int(os.getenv("VOICE_QUEUE_SIZE", "3")))

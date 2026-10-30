@@ -35,7 +35,7 @@ async def begin_search(message, *, user_id=None):
         set_current_question(user_id, "category")
         add_question_history(user_id, "category")
     text = Text(
-        "Напишите, какую мебель ищете. \n"
+        "Расскажите голосом или напишите, какую мебель ищете. \n"
         "Укажите ", Bold("модель или артикул либо отправьте фотографию.\n"),
         "Можно сразу добавить ", Italic(Bold("цвет, бюджет и размеры")), ".\n\n",
         "Например:\n",

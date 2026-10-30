@@ -48,6 +48,10 @@ from services.crm.orders import OrderService
 from services.crm.order_catalog import OrderCatalog
 from services.crm.order_workflow import OrderWorkflow
 from handlers.orders import router as orders_router
+from handlers.voice import VoiceInputMiddleware, VoiceDispatchGuard
+from services.voice_context import VoiceContexts, ScreenObserver
+from services.voice_transcription import VoiceTranscriber
+from config import VOICE_MAX_SECONDS, VOICE_QUEUE_SIZE
 from handlers.customers import router as customers_router
 from services.admin_workflows import AdminWorkflows
 from handlers.admin_mode import router as admin_mode_router
@@ -198,8 +202,17 @@ async def main():
         OrderService(dp["customer_workflow"].customers, OrderCatalog(get_catalog)), admin_workflows,
     ) if crm_repository else None
     admin_guard = AdminWorkflowMiddleware(admin_workflows)
+    voice_transcriber = VoiceTranscriber.from_config()
+    dp["voice_transcriber"] = voice_transcriber
+    voice_contexts = VoiceContexts()
+    voice_input = VoiceInputMiddleware(voice_contexts, max_seconds=VOICE_MAX_SECONDS, max_pending=VOICE_QUEUE_SIZE)
+    bot.session.middleware(ScreenObserver(voice_contexts))
+    dp.message.outer_middleware(voice_input)
+    dp.callback_query.outer_middleware(voice_input)
     dp.message.outer_middleware(admin_guard)
     dp.callback_query.outer_middleware(admin_guard)
+    dp.message.outer_middleware(VoiceDispatchGuard(voice_contexts))
+    dp.callback_query.outer_middleware(VoiceDispatchGuard(voice_contexts))
 
     # Подключаем глобальный обработчик ошибок
     # dp.update.middleware(ErrorResetMiddleware())
@@ -262,6 +275,7 @@ async def main():
             print("Подключение к Telegram установлено. Запускаем polling.")
             await dp.start_polling(bot, close_bot_session=False)
         finally:
+            await voice_transcriber.close()
             if initial_refresh_task is not None:
                 initial_refresh_task.cancel()
                 with suppress(asyncio.CancelledError):

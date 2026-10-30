@@ -35,7 +35,7 @@ search_menu = ReplyKeyboardMarkup(
         [KeyboardButton(text=FAVORITES), KeyboardButton(text="🏠 Главное меню")],
     ],
     resize_keyboard=True,
-    input_field_placeholder="Описание, модель, артикул или фотография",
+    input_field_placeholder="Описание, голосовое, модель, артикул или фото",
 )
 
 # Совместимость с сохранёнными клавиатурами и прежними обработчиками.
