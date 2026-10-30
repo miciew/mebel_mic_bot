@@ -4,12 +4,15 @@ import re
 
 from services.colors import normalize_colors
 from services.price_input import parse_price_answer
+from services.name_search import normalize_name
 from services.unified_search import candidate_catalog
 
 
-FIELDS = {"sub_category": "Подкатегория", "color": "Цвет", "budget": "Бюджет", "availability": "Наличие"}
+FIELDS = {"name": "Модель", "sub_category": "Подкатегория", "budget": "Бюджет", "color": "Цвет"}
+PANEL_FIELDS = (("name", "sub_category"), ("budget", "color"))
 BUDGETS = (30000, 50000, 80000, 100000, 150000, 200000, 300000)
 KEYS = {
+    "name": ("name",),
     "sub_category": ("sub_category", "subcategory", "inferred_subcategory", "exclude_corner", "corner_size_mode"),
     "color": ("color",), "budget": ("min_price", "max_price", "price_max"),
     "availability": ("availability",),
@@ -56,13 +59,18 @@ def facet_options(catalog, query, field):
 def changed_query(query, field, value=None):
     if field == "reset":
         result = deepcopy(query)
-        for key in FIELDS:
+        for key in ("sub_category", "color", "budget", "availability"):
             result = without(result, key)
         return result
-    if field not in FIELDS:
+    if field not in KEYS:
         raise ValueError("Неизвестный фильтр")
     result = without(query, field)
-    if field == "budget":
+    if field == "name" and value is not None:
+        result["name"] = model_name(value)
+        # Новая модель заменяет исходный выбор по артикулу или фотографии.
+        result.pop("ids", None)
+        result.pop("photo", None)
+    elif field == "budget":
         if value is not None:
             minimum, maximum = value
             if minimum is not None:
@@ -72,6 +80,15 @@ def changed_query(query, field, value=None):
     elif value is not None:
         result[field] = value
     return result
+
+
+def model_name(text):
+    text = clean(text)
+    text = re.sub(r"^(?:модель|название)\s*:\s*", "", text, flags=re.I)
+    value = normalize_name(text)
+    if not value or len(text) > 200:
+        raise ValueError("Укажите название модели длиной до 200 символов.")
+    return value
 
 
 def parse_budget(text):

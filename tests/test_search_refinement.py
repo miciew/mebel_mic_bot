@@ -8,7 +8,7 @@ import pandas as pd
 
 from config import ADMIN_ID
 from handlers import search_refinement
-from keyboards.main_menu import REFINE_SEARCH, SHOW_RESULTS, NEW_SEARCH
+from keyboards.main_menu import REFINE_SEARCH, LEGACY_REFINE_SEARCH, SHOW_RESULTS, NEW_SEARCH
 from services import catalog, conversation, cache
 from services.search import filter_for_question, search
 from services.search_refinement import changed_query, facet_options, parse_budget
@@ -31,6 +31,25 @@ def products():
 
 
 class RefinementServiceTests(unittest.TestCase):
+    def test_model_change_is_local_and_preserves_filters_but_replaces_other_selectors(self):
+        query = {"name": "свет", "category": "диван", "sub_category": "прямой", "color": "бежевый",
+                 "min_price": 30000, "max_price": 50000, "min_length_cm": 150,
+                 "ids": ["MIC1"], "photo": True}
+        original = deepcopy(query)
+        changed = changed_query(query, "name", "Модель: Марсель")
+        self.assertEqual(changed["name"], "марсель")
+        self.assertNotIn("ids", changed)
+        self.assertNotIn("photo", changed)
+        for key in ("category", "sub_category", "color", "min_price", "max_price", "min_length_cm"):
+            self.assertEqual(changed[key], query[key])
+        cleared = changed_query(changed, "name")
+        self.assertNotIn("name", cleared)
+        self.assertEqual(cleared, {key: value for key, value in changed.items() if key != "name"})
+        self.assertEqual(query, original)
+        for value in ("", "...", "я" * 201):
+            with self.assertRaises(ValueError):
+                changed_query(query, "name", value)
+
     def test_facets_ignore_own_value_and_search_limit_but_keep_other_filters(self):
         frame = products()
         query = {"category": "Кухня", "sub_category": "Прямой", "color": "белый"}
@@ -108,6 +127,7 @@ class RefinementRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.routers = (search_refinement.router, *self.routers)
         self.stack.enter_context(patch("services.query_parser.ask_llm_manager", return_value={"success": False}))
         self.stack.enter_context(patch("services.search.log_search"))
+        self.stack.enter_context(patch("handlers.dialog.log_search"))
         cache.clear_cache()
         self.addCleanup(cache.clear_cache)
 
@@ -125,9 +145,9 @@ class RefinementRoutingTests(unittest.IsolatedAsyncioTestCase):
     def identifiers(self, user=1):
         return [p["ID"] for p in conversation.get_search_results(user)]
 
-    async def test_model_subcategory_color_and_stock_can_be_changed_and_removed(self):
+    async def test_subcategory_and_color_can_be_changed_without_stock_control(self):
         await self.send("кухня Анна")
-        self.assertFalse(any((message.text or "").startswith("⚙️ Уточнение поиска") for message in self.messages))
+        self.assertFalse(any((message.text or "").startswith("⚙️ Изменение поиска") for message in self.messages))
         await self.choose("Подкатегория", "Прямой")
         self.assertEqual(set(self.identifiers()), {"K1", "K3"})
         await self.choose("Цвет", "белый")
@@ -136,13 +156,72 @@ class RefinementRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.identifiers(), ["K3"])
         await self.choose("Подкатегория", "Любая")
         self.assertEqual(set(self.identifiers()), {"K2", "K3"})
-        await self.choose("Наличие", "Только в наличии")
-        self.assertEqual(self.identifiers(), ["K3"])
+        await self.send(REFINE_SEARCH)
+        self.assertFalse(any(button.text.startswith("Наличие") for button in self.buttons()))
         query = conversation.get_session(1)["query"]
         self.assertEqual(query["name"], "анна")
         self.assertEqual(query["category"], "кухня")
-        await self.choose("Наличие", "Любое")
         self.assertEqual(set(self.identifiers()), {"K2", "K3"})
+
+    async def test_panel_order_new_label_and_old_keyboard_compatibility(self):
+        conversation.create_session(1)["query"] = {"category": "кухня", "name": "свет"}
+        self.assertEqual(REFINE_SEARCH, "⚙️ Изменить поиска")
+        for label in (REFINE_SEARCH, LEGACY_REFINE_SEARCH):
+            await self.send(label)
+            labels = [button.text.split(":", 1)[0] for row in self.messages[-1].reply_markup.inline_keyboard[:2]
+                      for button in row]
+            self.assertEqual(labels, ["Модель", "Подкатегория", "Бюджет", "Цвет"])
+            self.assertNotIn("Наличие", labels)
+        state = conversation.get_session(1)["refinement"]
+        await self.press(f"rf:{state['token']}:open:availability")
+        self.assertIn("Неизвестный фильтр", self.messages[-1].text)
+
+    async def test_model_can_be_set_by_next_message_and_cleared_without_ai(self):
+        query = {"category": "кухня", "name": "свет", "sub_category": "Прямой", "color": "серый",
+                 "min_price": 30000, "max_price": 75000}
+        conversation.create_session(1)["query"] = deepcopy(query)
+        with patch("services.query_parser.ask_llm_manager", side_effect=AssertionError("No AI")):
+            await self.send(REFINE_SEARCH)
+            await self.tap("Модель")
+            self.assertTrue(self.messages[-1].text.startswith(search_refinement.MODEL_PROMPT))
+            await self.send("Анна")
+            self.assertEqual(conversation.get_session(1)["query"], {**query, "name": "анна"})
+            self.assertEqual(self.identifiers(), ["K3"])
+            await self.send(REFINE_SEARCH)
+            await self.tap("Модель")
+            await self.tap("Любая модель")
+        self.assertEqual(conversation.get_session(1)["query"], {key: value for key, value in query.items() if key != "name"})
+        self.assertEqual(self.identifiers(), ["K3"])
+
+    async def test_model_reply_rejects_foreign_old_and_cancelled_prompts(self):
+        conversation.create_session(1)["query"] = {"category": "кухня"}
+        await self.send(REFINE_SEARCH)
+        await self.tap("Модель")
+        prompt = self.messages[-1]
+        before = deepcopy(conversation.get_session(1)["query"])
+        await self.send("Анна", user=2, reply_to_message=prompt)
+        self.assertEqual(conversation.get_session(1)["query"], before)
+        await self.send(REFINE_SEARCH)
+        await self.tap("Модель")
+        await self.send("Другая", reply_to_message=prompt)
+        self.assertIn("устарел", self.messages[-1].text)
+        self.assertEqual(conversation.get_session(1)["query"], before)
+        await self.send(REFINE_SEARCH)
+        await self.send("Анна", reply_to_message=prompt)
+        self.assertEqual(conversation.get_session(1)["query"], before)
+
+    async def test_empty_model_keeps_prompt_and_menu_buttons_are_not_model_names(self):
+        conversation.create_session(1)["query"] = {"category": "кухня", "name": "свет"}
+        await self.send(REFINE_SEARCH)
+        await self.tap("Модель")
+        await self.send("...")
+        self.assertIn("Укажите название модели", self.messages[-1].text)
+        self.assertEqual(conversation.get_session(1)["query"]["name"], "свет")
+        await self.send(REFINE_SEARCH)
+        self.assertTrue(self.messages[-1].text.startswith("⚙️ Изменение поиска"))
+        await self.tap("Модель")
+        await self.send(NEW_SEARCH)
+        self.assertEqual(conversation.get_session(1)["query"], {})
 
     async def test_budget_presets_replace_prior_range_and_custom_reply_is_bound_to_prompt(self):
         await self.send("кухня Анна от 50000 до 100000")
@@ -263,9 +342,9 @@ class RefinementRoutingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(file_id, "original-photo")
             destination.write(b"image")
         self.stack.enter_context(patch.object(self.bot, "download", new=AsyncMock(side_effect=download)))
-        await self.choose("Наличие", "Только в наличии")
-        self.assertEqual(set(self.identifiers()), {"K1", "K3"})
-        self.assertEqual(service.search.call_args.kwargs["params"]["availability"], "Да")
+        await self.choose("Цвет", "серый")
+        self.assertEqual(set(self.identifiers()), {"K2", "K3"})
+        self.assertEqual(service.search.call_args.kwargs["params"]["color"], "серый")
         self.assertTrue(session["query"]["photo"])
         self.assertIsNone(conversation.get_session(self.bot.id))
 

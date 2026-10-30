@@ -7,7 +7,7 @@ from aiogram.types import CallbackQuery, Message
 
 from config import is_admin
 from keyboards.admin_menu import ADMIN_TITLE, DELIVERY, EXIT_ADMIN, SECTIONS, admin_menu
-from keyboards.main_menu import ADMIN, CHECK_CATALOG, DIAGNOSTICS
+from keyboards.main_menu import ADMIN, CHECK_CATALOG, DIAGNOSTICS, REFINE_SEARCH, LEGACY_REFINE_SEARCH
 from services.admin_access import allowed
 from services.crm.drafts import DraftError, WorkflowBusy
 from services.conversation import clear_session
@@ -22,7 +22,7 @@ ADMIN_COMMANDS = frozenset((*ENTRY_COMMANDS, "/admin", "/exit_admin", "/check_ca
 ADMIN_PREFIXES = ("am:", "ap:", "adm:", "add:", "edt:", "med:", "chk:", "diag:", "repub:", "cu:", "cd:", "oc:", "od:")
 CONTINUATIONS = {"add:": "add_product", "edt:": "edit_product", "med:": "add_media"}
 RESERVED_CLIENT = frozenset(("🔎 Поиск мебели", "🔎 Подобрать мебель", "📚 Каталог", "⭐ Избранное",
-    "💳 Условия рассрочки", "📱 Менеджер", "📷 Поиск по фото", "🔄 Новый поиск", "⚙️ Уточнить поиск",
+    "💳 Условия рассрочки", "📱 Менеджер", "📷 Поиск по фото", "🔄 Новый поиск", REFINE_SEARCH, LEGACY_REFINE_SEARCH,
     "🔎 Поиск по названию", "🔢 Поиск по ID", "📋 Показать варианты", "🔔 Уведомления избранного",
     "🔗 Поделиться подборкой", "📁 Мои подборки", "Очистить избранное"))
 

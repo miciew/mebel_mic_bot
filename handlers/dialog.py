@@ -71,6 +71,7 @@ from services.formatter import (
 )
 
 from services.logger import log_search
+from services.waiting import show_waiting
 
 from keyboards.dynamic import (
     make_keyboard,
@@ -410,6 +411,12 @@ async def dialog(message: Message, *, parsed_override=None, preserve_query=False
                 await send_question(message, question)
             return
     elif not current_field or current_field == "category":
+        if parsed_override is None:
+            revision = session.get("search_revision", 0)
+            if not await show_waiting():
+                return
+            if get_session(user_id) is not session or session.get("search_revision", 0) != revision:
+                return
         parsed = parse_query(text) if parsed_override is None else deepcopy(parsed_override)
         issues = parsed.pop("dimension_issues", [])
     else:

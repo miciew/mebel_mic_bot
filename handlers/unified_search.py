@@ -8,7 +8,7 @@ from keyboards.dynamic import make_keyboard, RETRY_ANSWER, RESTART_SEARCH
 from keyboards.main_menu import search_menu, SHOW_RESULTS, NEW_SEARCH
 from services.catalog import get_catalog
 from services.conversation import (
-    create_session, clear_session, update_query, clear_current_question,
+    create_session, clear_session, update_query, clear_current_question, get_session,
     save_retry_context, restore_retry_context, set_search_results,
     add_question_history, set_current_question,
 )
@@ -17,6 +17,7 @@ from services.formatter import format_search_summary
 from services.publication_media import split_text
 from services.query_parser import normalize_corner_query
 from services.unified_search import parse_search_request, candidate_catalog, execute_search, SearchRequest
+from services.waiting import show_waiting
 
 
 async def begin_search(message, *, user_id=None):
@@ -169,6 +170,12 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
                 return
             request = SearchRequest({"ids": identifiers})
         else:
+            if request_override is None and current_field in (None, "category"):
+                revision = session.get("search_revision", 0)
+                if not await show_waiting():
+                    return
+                if get_session(user_id) is not session or session.get("search_revision", 0) != revision:
+                    return
             request = request_override or parse_search_request(catalog, text, allow_llm=current_field in (None, "category"))
         if legacy_hint == "name" and not request.params:
             from services.name_search import normalize_name

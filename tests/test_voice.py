@@ -12,9 +12,10 @@ from aiogram.types import Update
 from config import ADMIN_ID, ITEM_MENU_SEARCH, ITEM_MENU_DELIVERY
 from handlers import search_refinement
 from handlers.voice import VoiceInputMiddleware, VoiceDispatchGuard
-from keyboards.main_menu import FAVORITES, REFINE_SEARCH
+from keyboards.main_menu import FAVORITES, REFINE_SEARCH, LEGACY_REFINE_SEARCH
+from keyboards.admin_menu import ADMIN_TITLE, DELIVERY, EXIT_ADMIN, CUSTOMERS, ORDERS, PAYMENTS, OVERDUE, NEW_ORDER
 from services import conversation
-from services.voice_commands import navigation
+from services.voice_commands import COMMANDS, navigation, navigation_error
 from services.voice_commands import search_command
 from services.voice_search import normalize_spoken_search
 from services.voice_context import VoiceContexts, ScreenObserver
@@ -35,7 +36,8 @@ def audio(seconds=1, rate=16000):
 
 class VoiceServiceTests(unittest.TestCase):
     def test_search_commands_extract_query_after_checking_menu_targets(self):
-        for prefix in ("найди", "найдите", "покажи", "покажите", "пришли", "пришлите", "поиск", "поиск мебели"):
+        for prefix in ("найди", "найдите", "покажи", "покажите", "пришли", "пришлите", "поиск", "поиск мебели",
+                       "начать поиск", "начни поиск", "начните поиск"):
             with self.subTest(prefix=prefix):
                 phrase = prefix + " угловой диван"
                 self.assertIsNone(navigation(phrase))
@@ -46,6 +48,12 @@ class VoiceServiceTests(unittest.TestCase):
         for prefix in ("открой", "перейди в", "зайди в", "зайдите в"):
             self.assertTrue(navigation(prefix + " админку").admin_only)
         self.assertIsNone(search_command("диван Найди"))
+        self.assertIsNone(search_command("начни поисковый запрос"))
+        self.assertIsNone(search_command("начни поискать диван"))
+        for phrase in ("Начать поиск", "Начни поиск", "Начните поиск"):
+            self.assertEqual(navigation(phrase).screen, "search")
+            self.assertEqual(search_command(phrase), "")
+        self.assertEqual(search_command("Начните поиск: угловой диван."), "угловой диван")
 
     def test_spoken_text_preparation_does_not_create_phantom_model(self):
         import pandas as pd
@@ -57,7 +65,8 @@ class VoiceServiceTests(unittest.TestCase):
                      "Прямой диван цветхаки до60тысяч рублей."):
             with self.subTest(text=text):
                 query = normalize_spoken_search(text, frame)
-                params = parse_search_request(frame, query, allow_llm=False).params
+                with patch("services.query_parser.get_catalog", return_value=frame):
+                    params = parse_search_request(frame, query, allow_llm=False).params
                 self.assertEqual(params["category"], "диван")
                 self.assertEqual(params["sub_category"], "прямой")
                 self.assertEqual(params["color"], "хаки")
@@ -81,6 +90,29 @@ class VoiceServiceTests(unittest.TestCase):
         for phrase in ("диван избранное", "найди шкаф", "удали клиента", "/edit_product 125", "назад"):
             self.assertIsNone(navigation(phrase))
         self.assertEqual(navigation("назад", "search").text, "⬅ Назад")
+        for phrase in ("Изменить поиска", "Изменить поиск", "Измени поиск", "Уточнить поиск"):
+            self.assertEqual(navigation(phrase).text, REFINE_SEARCH)
+
+    def test_navigation_mode_is_independent_of_screen_and_admin_rights(self):
+        for phrase in COMMANDS:
+            for mode in ("client", "admin"):
+                for screen in ("home", "search", "favorites", "catalog", "collections", "admin", "delivery"):
+                    with self.subTest(phrase=phrase, mode=mode, screen=screen):
+                        command = navigation(phrase, screen, mode=mode)
+                        self.assertIsNotNone(command)
+                        if command.admin_only:
+                            self.assertIsNotNone(navigation_error(command, mode, False))
+                            self.assertEqual(navigation_error(command, mode, True) is None,
+                                             mode == "admin" or command.mode_switch)
+                        elif command.client_only:
+                            self.assertEqual(navigation_error(command, mode, True) is None, mode == "client")
+                        else:
+                            self.assertIsNone(navigation_error(command, mode, False))
+        self.assertEqual(navigation("Главное меню", mode="admin").screen, "admin")
+        self.assertEqual(navigation("Главное меню", mode="client").screen, "home")
+        self.assertTrue(navigation("Открой доставку", mode="admin").admin_only)
+        self.assertTrue(navigation("Открой доставку", mode="client").client_only)
+        self.assertEqual(navigation("Новый заказ", mode="admin").text, NEW_ORDER)
 
     def test_buffer_rejects_size_overrun(self):
         with patch("services.voice_transcription.MAX_VOICE_BYTES", 10), VoiceBuffer() as buffer:
@@ -173,6 +205,8 @@ class VoiceQueueTests(unittest.IsolatedAsyncioTestCase):
 class VoiceRoutingTests(admin_tests.AdminModeRoutingTests):
     async def asyncSetUp(self):
         await super().asyncSetUp()
+        self.stack.enter_context(patch("handlers.dialog.log_search"))
+        self.stack.enter_context(patch("services.search.log_search"))
         self.contexts = VoiceContexts()
         voice = VoiceInputMiddleware(self.contexts)
         for manager in (self.dp.message.outer_middleware, self.dp.callback_query.outer_middleware):
@@ -202,8 +236,85 @@ class VoiceRoutingTests(admin_tests.AdminModeRoutingTests):
     def screen(self, user=1):
         return self.contexts.get((user, user)).name
 
+    async def test_screenshot_favorites_command_from_every_client_screen(self):
+        session = conversation.create_session(1)
+        session["query"] = {"category": "диван", "max_price": 60000}
+        for screen in ("home", "search", "favorites", "catalog", "collections", "delivery", "credit", "manager"):
+            with self.subTest(screen=screen):
+                self.contexts.get((1, 1)).name = screen
+                await self.say("Открой избранное.")
+                self.assertEqual(self.screen(), "favorites")
+                self.assertEqual(session["query"], {"category": "диван", "max_price": 60000})
+                self.assertIn("В избранном пока пусто", self.messages[-1].text)
+
+    async def test_admin_sections_require_explicit_entry_even_for_admin(self):
+        await self.send("/start", user=ADMIN_ID)
+        session = conversation.create_session(ADMIN_ID)
+        session["query"] = {"category": "диван"}
+        for phrase in ("Клиенты", "Заказы", "Оплаты", "Просрочки", "Новый заказ", "Проверка каталога", "Диагностика"):
+            with self.subTest(phrase=phrase):
+                await self.say("Открой " + phrase, user=ADMIN_ID)
+                self.assertIn("Сначала откройте админку", self.messages[-1].text)
+                self.assertEqual(self.mode(), "client")
+                self.assertIs(conversation.get_session(ADMIN_ID), session)
+
+    async def test_admin_sections_from_any_admin_screen(self):
+        await self.say("Открой админку", user=ADMIN_ID)
+        for index, (phrase, label) in enumerate((("клиентов", CUSTOMERS), ("заказы", ORDERS),
+                                                ("оплаты", PAYMENTS), ("просрочки", OVERDUE),
+                                                ("новый заказ", NEW_ORDER))):
+            self.contexts.get((ADMIN_ID, ADMIN_ID)).name = ("home", "search", "favorites", "catalog", "admin")[index]
+            await self.say("Открой " + phrase, user=ADMIN_ID)
+            self.assertIn(label, self.messages[-1].text)
+            self.assertEqual(self.mode(), "admin")
+            self.assertIn(EXIT_ADMIN, sum(self.reply_keyboard(), []))
+
+    async def test_home_and_delivery_follow_current_mode(self):
+        await self.say("Открой доставку", user=ADMIN_ID)
+        self.assertIn("Доставка осуществляется", self.messages[-1].text)
+        self.assertEqual(self.mode(), "client")
+        await self.say("Главное меню", user=ADMIN_ID)
+        self.assertNotIn(EXIT_ADMIN, sum(self.reply_keyboard(), []))
+        await self.say("Открой админку", user=ADMIN_ID)
+        await self.say("Открой доставку", user=ADMIN_ID)
+        self.assertIn(DELIVERY, self.messages[-1].text)
+        self.assertNotIn("Доставка осуществляется", self.messages[-1].text)
+        await self.say("Главное меню", user=ADMIN_ID)
+        self.assertEqual(self.messages[-1].text, ADMIN_TITLE)
+        self.assertEqual(self.screen(ADMIN_ID), "admin")
+        self.assertEqual(self.mode(), "admin")
+
+    async def test_all_client_sections_are_blocked_in_admin_mode(self):
+        await self.say("Открой админку", user=ADMIN_ID)
+        for phrase in ("Открой избранное", "Открой каталог", "Открой мои подборки", "Условия рассрочки",
+                       "Менеджер", "Начать поиск", "Уточнить поиск", "Покажи варианты"):
+            with self.subTest(phrase=phrase):
+                await self.say(phrase, user=ADMIN_ID)
+                self.assertIn("Сначала выйдите из админки", self.messages[-1].text)
+                self.assertEqual(self.mode(), "admin")
+                self.assertIsNone(conversation.get_session(ADMIN_ID))
+
+    async def test_user_commands_prompt_for_existing_draft_without_changes(self):
+        await self.send("/edit_product 125", user=ADMIN_ID)
+        draft = self.editor.store.get(ADMIN_ID)
+        for phrase in ("Открой избранное", "Открой каталог", "найди диван", "Начать поиск дивана"):
+            await self.say(phrase, user=ADMIN_ID)
+            self.assertIn("незавершённая операция", self.messages[-1].text)
+            self.assertTrue(self.prompt_data("continue").startswith("ap:"))
+            self.assertTrue(self.prompt_data("cancel").startswith("ap:"))
+            self.assertEqual(self.editor.store.get(ADMIN_ID), draft)
+            self.assertEqual(self.mode(), "admin")
+            self.assertIsNone(conversation.get_session(ADMIN_ID))
+        self.assertEqual(self.sheets.writes, [])
+
+    async def test_actual_transcription_is_visible_when_no_command_matches(self):
+        await self.say("Избрание")
+        self.assertIn("🎙 Распознано: Избрание", [message.text for message in self.messages])
+        self.assertIn("сначала откройте", self.messages[-1].text)
+
     async def test_search_command_opens_search_from_client_menu_and_discards_old_conditions(self):
-        for index, prefix in enumerate(("найди", "покажи", "пришли", "поиск")):
+        for index, prefix in enumerate(("найди", "покажи", "пришли", "поиск",
+                                        "начать поиск", "начни поиск", "начните поиск")):
             await self.send("🏠 Главное меню" if index % 2 == 0 else FAVORITES)
             old = conversation.create_session(1)
             old["query"] = {"category": "кухня", "max_price": 1, "name": "Ненужная старая модель"}
@@ -215,6 +326,20 @@ class VoiceRoutingTests(admin_tests.AdminModeRoutingTests):
             self.assertNotIn("name", session["query"])
             self.assertNotIn("max_price", session["query"])
             self.assertEqual(self.screen(), "search")
+
+    async def test_start_search_with_screenshot_parameters_from_home(self):
+        self.products.loc[0, "Цвет"] = "хаки"
+        self.products.loc[0, "Подкатегория"] = "Прямой"
+        with patch("handlers.voice.normalize_spoken_search", wraps=normalize_spoken_search) as prepare:
+            await self.say("Начать поиск дивана прямой цвет хаки до 60 000 рублей.")
+        # Проверяем передачу всех параметров без команды в существующий поиск.
+        self.assertEqual(prepare.call_args.args[0], "дивана прямой цвет хаки до 60 000 рублей")
+        session = conversation.get_session(1)
+        self.assertEqual(self.screen(), "search")
+        self.assertEqual(session["query"]["color"], "хаки")
+        self.assertEqual(session["query"]["max_price"], 60000)
+        self.assertNotIn("name", session["query"])
+        self.assertEqual(session["search_results"][0]["ID"], "125")
 
     async def test_screenshot_voice_phrase_passes_clean_attributes_to_existing_search(self):
         self.products.loc[0, "Цвет"] = "хаки"
@@ -234,17 +359,19 @@ class VoiceRoutingTests(admin_tests.AdminModeRoutingTests):
         self.assertEqual(conversation.get_session(1)["query"], {})
         await self.say("Зайди в админку", user=ADMIN_ID)
         self.assertEqual(self.mode(), "admin")
-        await self.say("найди угловой диван", user=ADMIN_ID)
-        self.assertEqual(self.mode(), "admin")
-        self.assertIsNone(conversation.get_session(ADMIN_ID))
+        for prefix in ("найди", "начать поиск", "начни поиск", "начните поиск"):
+            await self.say(prefix + " угловой диван", user=ADMIN_ID)
+            self.assertEqual(self.mode(), "admin")
+            self.assertIsNone(conversation.get_session(ADMIN_ID))
 
     async def test_explicit_search_preserves_unfinished_admin_draft(self):
         await self.send("/edit_product 125", user=ADMIN_ID)
         draft = self.editor.store.get(ADMIN_ID)
-        await self.say("Покажи угловой диван", user=ADMIN_ID)
-        self.assertEqual(self.editor.store.get(ADMIN_ID), draft)
-        self.assertEqual(self.sheets.writes, [])
-        self.assertIsNone(conversation.get_session(ADMIN_ID))
+        for prefix in ("Покажи", "Начать поиск", "Начни поиск", "Начните поиск"):
+            await self.say(prefix + " угловой диван", user=ADMIN_ID)
+            self.assertEqual(self.editor.store.get(ADMIN_ID), draft)
+            self.assertEqual(self.sheets.writes, [])
+            self.assertIsNone(conversation.get_session(ADMIN_ID))
 
     async def test_manual_text_does_not_use_voice_preparation(self):
         with patch("handlers.voice.normalize_spoken_search", side_effect=AssertionError("Voice only")):
@@ -358,6 +485,25 @@ class VoiceRoutingTests(admin_tests.AdminModeRoutingTests):
         await self.press(f"rf:{token}:custom")
         await self.say("до 30000")
         self.assertEqual(conversation.get_session(1)["query"]["max_price"], 30000)
+
+    async def test_model_voice_reply_edits_existing_query_without_search_parser(self):
+        session = conversation.create_session(1)
+        session["query"] = {"category": "диван", "name": "свет", "max_price": 60000}
+        await self.say("Измени поиск")
+        state = session["refinement"]
+        await self.press(f"rf:{state['token']}:open:name")
+        with patch("handlers.voice.normalize_spoken_search", side_effect=AssertionError("Model is a field")):
+            await self.say("Милан")
+        self.assertEqual(session["query"], {"category": "диван", "name": "милан", "max_price": 60000})
+        self.assertEqual(session["search_results"][0]["ID"], "125")
+
+    async def test_renamed_and_legacy_buttons_preserve_admin_draft(self):
+        await self.send("/edit_product 125", user=ADMIN_ID)
+        draft = self.editor.store.get(ADMIN_ID)
+        for label in (REFINE_SEARCH, LEGACY_REFINE_SEARCH):
+            await self.send(label, user=ADMIN_ID)
+            self.assertIn("незавершённая операция", self.messages[-1].text)
+            self.assertEqual(self.editor.store.get(ADMIN_ID), draft)
 
     async def test_engine_failure_preserves_search(self):
         await self.send(ITEM_MENU_SEARCH)

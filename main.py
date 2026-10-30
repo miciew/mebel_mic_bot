@@ -51,6 +51,7 @@ from handlers.orders import router as orders_router
 from handlers.voice import VoiceInputMiddleware, VoiceDispatchGuard
 from services.voice_context import VoiceContexts, ScreenObserver
 from services.voice_transcription import VoiceTranscriber
+from services.waiting import WaitingIndicators, WaitingMiddleware, WaitingRequests
 from config import VOICE_MAX_SECONDS, VOICE_QUEUE_SIZE
 from handlers.customers import router as customers_router
 from services.admin_workflows import AdminWorkflows
@@ -149,6 +150,10 @@ async def main():
 
     dp = Dispatcher()
     dp.update.outer_middleware(DiagnosticsMiddleware())
+    waiting = WaitingIndicators()
+    bot.session.middleware(WaitingRequests(waiting))
+    dp.message.outer_middleware(WaitingMiddleware(waiting))
+    dp.callback_query.outer_middleware(WaitingMiddleware(waiting))
     crm_repository = None
     try:
         crm_repository = GoogleSheetsCRMRepository(
@@ -276,6 +281,7 @@ async def main():
             await dp.start_polling(bot, close_bot_session=False)
         finally:
             await voice_transcriber.close()
+            await waiting.close()
             if initial_refresh_task is not None:
                 initial_refresh_task.cancel()
                 with suppress(asyncio.CancelledError):

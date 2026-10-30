@@ -25,7 +25,8 @@ FAVORITE_NOTIFICATIONS = "🔔 Уведомления избранного"
 SHARE_COLLECTION = "🔗 Поделиться подборкой"
 MY_COLLECTIONS = "📁 Мои подборки"
 CLEAR_FAVORITES = "Очистить избранное"
-REFINE_SEARCH = "⚙️ Уточнить поиск"
+LEGACY_REFINE_SEARCH = "⚙️ Уточнить поиск"
+REFINE_SEARCH = "⚙️ Изменить поиска"
 ADMIN = "🛠 Админка"
 
 search_menu = ReplyKeyboardMarkup(
