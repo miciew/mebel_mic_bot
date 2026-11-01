@@ -347,17 +347,19 @@ class ChannelPublisher:
                     self.store.set_step(identifier, channel["id"], index, "sent",
                                         [message.message_id for message in messages])
 
-        links = []
+        links, publication_links = [], []
         for channel in payload["channels"]:
             links.append(channel["title"] + ":")
             message_id = self.store.step(identifier, channel["id"], 0)["messages"][0]
-            links.append(f"https://t.me/c/{str(channel['id'])[4:]}/{message_id}")
+            link = f"https://t.me/c/{str(channel['id'])[4:]}/{message_id}"
+            links.append(link)
+            publication_links.append(link)
         notice_id = identifier + (":" + payload["run_id"] if payload.get("run_id") else "")
         self.notice("success:" + notice_id,
                     f"✅ Товар опубликован\nНазвание: {payload['name']}\nID: #{identifier}\n\n" + "\n".join(links))
         # Ссылки доставляются даже если Google временно недоступен для записи статуса.
         await self.flush_notices(bot)
-        updated = await asyncio.to_thread(self.sheets.mark_published, identifier)
+        updated = await asyncio.to_thread(self.sheets.mark_published, identifier, publication_links)
         if not updated:
             self.notice("status:" + notice_id,
                         f"ID: #{identifier}\nТовар отправлен, но статус в таблице изменён вручную и сохранён без перезаписи.")

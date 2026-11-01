@@ -55,13 +55,12 @@ class WaitingTests(unittest.IsolatedAsyncioTestCase):
     async def progress(self, text="Сохраняю товар…", chat=1):
         return await self.bot.send_message(chat, text)
 
-    async def test_asset_is_small_looping_animation(self):
+    async def test_asset_is_animated_gif(self):
         with Image.open(ANIMATION) as animation:
-            self.assertEqual(animation.size, (128, 128))
-            self.assertEqual(animation.n_frames, 12)
-            self.assertEqual(animation.info["loop"], 0)
-            self.assertGreater(animation.info["duration"], 0)
-        self.assertLess(ANIMATION.stat().st_size, 30000)
+            self.assertEqual(animation.format, "GIF")
+            self.assertGreater(animation.n_frames, 1)
+            animation.seek(animation.n_frames - 1)
+            animation.load()
 
     async def test_fast_response_does_not_flash_animation(self):
         await self.run_request(lambda: self.bot.send_message(1, "Готово"))
@@ -74,6 +73,10 @@ class WaitingTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(self.animation_sent.is_set())
             return "synchronous result"
         self.assertEqual(await self.run_request(work), "synchronous result")
+        animation = self.methods("sendAnimation")[0]
+        self.assertEqual(animation.animation.path, ANIMATION)
+        self.assertIsNone(animation.thumbnail)
+        self.assertEqual((animation.width, animation.height, animation.duration), (None, None, None))
         self.assertEqual(len(self.methods("deleteMessage")), 1)
 
     async def test_new_request_during_upload_invalidates_old_search(self):

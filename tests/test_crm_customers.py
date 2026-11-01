@@ -388,6 +388,9 @@ class CustomerRoutingTests(unittest.IsolatedAsyncioTestCase):
         await self.press("cu:find", user=ADMIN_ID)
         await self.send("Иванов 12.03.1980", user=ADMIN_ID)
         self.assertIn("Найдено клиентов: 1", self.messages[-1].text)
+        self.assertIn("1] Иванов Иван Иванович 12.03.1980\n+79281234567\n"
+                      "Прописка: г. Москва, ул. Примерная, 1\nФактический адрес: пусто", self.messages[-1].text)
+        self.assertNotIn(next(iter(records)), self.messages[-1].text)
         await self.press(self.messages[-1].reply_markup.inline_keyboard[0][0].callback_data, user=ADMIN_ID)
         self.assertIn("Иванов Иван Иванович", self.messages[-1].text)
 
@@ -447,13 +450,18 @@ class CustomerRoutingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_shared_extra_phone_shows_all_candidates_without_merging(self):
         a = create(self.service, extra_phones="+79181111111")
-        b = create(self.service, "customer_operation_02", name="Петров Пётр", phone="+79881111111", extra_phones="+79181111111")
+        b = create(self.service, "customer_operation_02", name="Петров Пётр", phone="+79881111111",
+                   extra_phones="+79181111111", birth_date=None)
         await self.press("cu:find", user=ADMIN_ID)
         await self.send("89181111111", user=ADMIN_ID)
         self.assertIn("Найдено клиентов: 2", self.messages[-1].text)
-        self.assertIn(a, self.messages[-1].text)
-        self.assertIn(b, self.messages[-1].text)
+        self.assertNotIn(a, self.messages[-1].text)
+        self.assertNotIn(b, self.messages[-1].text)
+        self.assertIn("1] Иванов Иван Иванович 12.03.1980\n+79281234567", self.messages[-1].text)
+        self.assertIn("2] Петров Пётр пусто\n+79881111111\nПрописка: пусто\nФактический адрес: пусто", self.messages[-1].text)
         self.assertEqual(len(self.repo.read().records["customers"]), 2)
+        await self.press(self.messages[-1].reply_markup.inline_keyboard[1][0].callback_data, user=ADMIN_ID)
+        self.assertIn(b, self.messages[-1].text)
 
     async def test_readonly_card_is_owner_and_session_bound_and_rights_rechecked(self):
         identifier = create(self.service)

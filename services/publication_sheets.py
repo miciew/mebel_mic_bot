@@ -7,6 +7,7 @@ from google.auth.transport.requests import AuthorizedSession
 from google.oauth2.service_account import Credentials
 
 STATUS = "Публиковать в канал"
+PUBLICATION_LINK = "Ссылка на публикацию в канале"
 
 
 def normalized(value):
@@ -122,7 +123,10 @@ class PublicationSheets:
 
     def read(self):
         with self.lock:
-            return records(self._values(self._catalog_title())), routes_from_values(self._values(self.data_sheet))
+            values = self._values(self._catalog_title())
+            if not values or PUBLICATION_LINK not in [str(value).strip() for value in values[0]]:
+                raise ValueError(f"В листе товаров нужна колонка «{PUBLICATION_LINK}»")
+            return records(values), routes_from_values(self._values(self.data_sheet))
 
     def close(self):
         with self.lock:
@@ -137,25 +141,39 @@ class PublicationSheets:
                 raise ValueError(f"ID #{identifier}: товар отсутствует или ID повторяется")
             return matches[0]
 
-    def mark_published(self, identifier):
+    def mark_published(self, identifier, links):
+        """Ссылки и статус записываются одним запросом; ручную отмену сохраняем."""
+        if (not isinstance(links, (list, tuple)) or not links or any(
+                not isinstance(link, str) or not re.fullmatch(
+                    r"https://t\.me/(?:c/\d+|[A-Za-z][A-Za-z0-9_]{3,})/[1-9]\d*", link) for link in links)):
+            raise ValueError("Некорректные ссылки публикации")
+        link_value = "\n".join(dict.fromkeys(links))
         with self.lock:
             values = self._values(self._catalog_title())
             products = records(values)
+            headers = [str(value).strip() for value in values[0]]
+            if PUBLICATION_LINK not in headers:
+                raise ValueError(f"В листе товаров нужна колонка «{PUBLICATION_LINK}»")
             positions = [i for i, p in enumerate(products, 2) if product_id(p) == identifier]
             if len(positions) != 1:
                 raise ValueError(f"ID #{identifier}: невозможно однозначно найти строку для записи статуса")
             row = positions[0]
-            status = normalized(products[row - 2].get(STATUS))
-            if status == "опубликовано":
-                return True
-            if status != "опубликовать":
-                return False  # Не перезаписываем ручную отмену.
-            number = [str(h).strip() for h in values[0]].index(STATUS) + 1
-            column = ""
-            while number:
-                number, digit = divmod(number - 1, 26)
-                column = chr(65 + digit) + column
-            target = f"{self._range(self._catalog_title())}!{column}{row}"
-            self._request("PUT", "/values/" + quote(target, safe=""),
-                          params={"valueInputOption": "RAW"}, json={"values": [["Опубликовано"]]})
-            return True
+            current = products[row - 2]
+            status = normalized(current.get(STATUS))
+            changes = {PUBLICATION_LINK: link_value}
+            if status == "опубликовать":
+                changes[STATUS] = "Опубликовано"
+            data = []
+            for field, value in changes.items():
+                if current.get(field, "") == value:
+                    continue
+                number = headers.index(field) + 1
+                column = ""
+                while number:
+                    number, digit = divmod(number - 1, 26)
+                    column = chr(65 + digit) + column
+                target = f"{self._range(self._catalog_title())}!{column}{row}"
+                data.append({"range": target, "values": [[value]]})
+            if data:
+                self._request("POST", "/values:batchUpdate", json={"valueInputOption": "RAW", "data": data})
+            return status in ("опубликовать", "опубликовано")

@@ -194,8 +194,11 @@ def parse_dimension_constraints(text, default_field=None, *, infer_sides=False):
                       "named": named,
                       "exact": not named and not re.search(r"(?<!\w)до\s*$", text[:match.start()], re.I),
                       "other_values": {key: number for key, number in values.items() if key != field}})
-        spans.append(match.span())
-        scalar_text[match.start():match.end()] = " " * (match.end() - match.start())
+        # «До» перед составным размером относится к сторонам, а не к модели.
+        limit = re.search(r"(?<!\w)до\s*$", text[:match.start()], re.I)
+        start = limit.start() if limit else match.start()
+        spans.append((start, match.end()))
+        scalar_text[start:match.end()] = " " * (match.end() - start)
     measurements = [match for match in _MEASUREMENT.finditer("".join(scalar_text))
                     if (match["axis"] or default_field or match["unit"] or match["upper_unit"])
                     and not re.match(r"\s*(?:тыс|руб|₽|[кk](?!\w)|млн|[xх×*]\s*\d)",

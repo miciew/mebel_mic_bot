@@ -4,7 +4,7 @@ import re
 
 import pandas as pd
 
-from services.dictionaries import CATEGORY_ALIASES, SUBCATEGORY_ALIASES, COLOR_ALIASES, MATERIAL_ALIASES
+from services.dictionaries import CATEGORY_ALIASES, SUBCATEGORY_ALIASES, COLOR_ALIASES, MATERIAL_ALIASES, MECHANISM_ALIASES
 from services.dimensions import parse_dimension_constraints
 from services.id_search import search_by_ids
 from services.name_search import normalize_name, search_by_name, _factory_names, _aliases
@@ -27,6 +27,7 @@ class SearchResult:
     products: list = field(default_factory=list)
     missing: list = field(default_factory=list)
     ambiguous: list = field(default_factory=list)
+    missing_model: str | None = None
 
 
 def visible_catalog(catalog):
@@ -92,7 +93,25 @@ def _identifiers(catalog, text):
     return []
 
 
-def parse_search_request(catalog, text, *, allow_llm=True):
+def _model_remainder(text, params, factories, attributes=()):
+    """Кандидат в название после удаления явно указанных характеристик."""
+    _, remainder, _ = parse_dimension_constraints(text, infer_sides=True)
+    remainder = re.sub(r"(?:от|до|не дороже|не дешевле)\s*\d[\d\s.,]*(?:тыс\.?|[кk]|руб\w*|₽)?", " ", remainder, flags=re.I)
+    remainder = normalize_name(remainder)
+    remainder = re.sub(r"\b(?:(?:с|без)\s+(?:подъемн\w*\s+)?механизм\w*|механизм(?:а|ом|ы)?)\b", " ", remainder)
+    aliases = set(CATEGORY_ALIASES) | set(COLOR_ALIASES) | set(MATERIAL_ALIASES) | set(MECHANISM_ALIASES)
+    aliases.update(alias for group in SUBCATEGORY_ALIASES.values() for alias in group)
+    aliases.update(value for group in SUBCATEGORY_ALIASES.values() for value in group.values())
+    aliases.update(attributes)
+    aliases.update(factories)
+    aliases.update(str(params[key]) for key in ("category", "sub_category", "color", "material", "style", "room", "mechanism") if params.get(key))
+    for alias in sorted(aliases, key=len, reverse=True):
+        remainder = re.sub(rf"(?<!\w){re.escape(normalize_name(alias))}(?!\w)", " ", remainder)
+    remainder = re.sub(r"\b(?:ищу|найди|найдите|нужна|нужен|нужны|нужно|мне|пожалуйста|модель|модели|любой|цвет|цвета|бюджет|рублей|метров|см|с|и|в|по|фабрика|фабрики|производитель|лучше|только|покажи|покажите|подбери|подберите|подобрать|хочу|купить|а|есть|ли|варианты)\b", " ", remainder)
+    return " ".join(remainder.split())
+
+
+def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=False):
     catalog = visible_catalog(catalog)
     ids = _identifiers(catalog, text)
     if ids:
@@ -101,6 +120,13 @@ def parse_search_request(catalog, text, *, allow_llm=True):
     names = sorted((name for name in _model_names(catalog) if _contains(normalized, name)),
                    key=lambda name: (-len(name.split()), -len(name)))
     name = names[0] if names else None
+    factories = {factory for product in catalog.to_dict("records") for factory in _factory_names(product)}
+    categories, subcategories = _aliases(catalog)
+    attributes = set(categories) | set(subcategories)
+    if not name:
+        short_name = _model_remainder(text, {}, factories, attributes)
+        if short_name and search_by_name(catalog, short_name):
+            name = short_name
     ambiguous = bool(name and name in CATEGORY_ALIASES)
     # Название модели исключается из текста характеристик, чтобы «Белая» или «Прима 2»
     # не превратились в цвет или размер. Исходный текст сохраняется у обработчика.
@@ -127,7 +153,6 @@ def parse_search_request(catalog, text, *, allow_llm=True):
                 if value:
                     params["sub_category"] = value
                     break
-    factories = {factory for product in catalog.to_dict("records") for factory in _factory_names(product)}
     factory = next((value for value in sorted(factories, key=len, reverse=True)
                     if _contains(normalized, value)), None)
     if not factory:
@@ -137,19 +162,9 @@ def parse_search_request(catalog, text, *, allow_llm=True):
     if factory and factory != name:
         params["factory"] = factory
     # Не теряем явно указанную, но отсутствующую в каталоге модель.
-    if not name and params.get("category"):
-        _, remainder, _ = parse_dimension_constraints(text, infer_sides=True)
-        remainder = re.sub(r"(?:от|до|не дороже|не дешевле)\s*\d[\d\s.,]*(?:тыс\.?|[кk]|руб\w*|₽)?", " ", remainder, flags=re.I)
-        remainder = normalize_name(remainder)
-        aliases = set(CATEGORY_ALIASES) | set(COLOR_ALIASES) | set(MATERIAL_ALIASES)
-        aliases.update(alias for group in SUBCATEGORY_ALIASES.values() for alias in group)
-        aliases.update(factories)
-        aliases.update(str(params[key]) for key in ("color", "material", "style", "room") if params.get(key))
-        for alias in sorted(aliases, key=len, reverse=True):
-            remainder = re.sub(rf"(?<!\w){re.escape(normalize_name(alias))}(?!\w)", " ", remainder)
-        remainder = re.sub(r"\b(?:ищу|найди|найдите|нужна|нужен|нужны|нужно|мне|пожалуйста|модель|модели|любой|цвет|цвета|бюджет|рублей|метров|см|с|и|в|по|фабрика|фабрики|производитель|лучше|только|покажи|покажите|подбери|подберите|подобрать|хочу|купить|а|есть|ли|варианты)\b", " ", remainder)
-        remainder = " ".join(remainder.split())
-        if remainder and not params.get("mechanism") and not re.search(r"\d", remainder):
+    if not name and not issues and (params.get("category") or allow_unknown_name and not params):
+        remainder = _model_remainder(text, params, factories, attributes)
+        if re.search(r"[^\W\d_]", remainder) and not params.get("mechanism") and not re.search(r"\d", remainder):
             params["name"] = remainder
     return SearchRequest(params, issues, ambiguous)
 
@@ -187,6 +202,8 @@ def execute_search(catalog, params):
         found = search_by_ids(visible_catalog(catalog), " ".join(params["ids"]))
         result.missing, result.ambiguous = found.missing, found.ambiguous
     candidates = candidate_catalog(catalog, params)
+    if candidates.empty and params.get("name") and not search_by_name(visible_catalog(catalog), params["name"]):
+        result.missing_model = params["name"]
     if not params.get("name") and not params.get("ids"):
         candidates = sort_products(candidates)
     result.products = candidates.to_dict("records")

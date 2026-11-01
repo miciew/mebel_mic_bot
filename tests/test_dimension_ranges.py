@@ -8,6 +8,15 @@ from test_dimensions import parser_namespace
 
 
 class DimensionRangeTests(unittest.TestCase):
+    def test_compound_upper_marker_is_consumed_without_losing_model_or_budget(self):
+        for dimensions in ("3,5 на 2,5 метра", "2,5 на 3,5 метра", "350x250 см", "3500*2500 мм"):
+            with self.subTest(dimensions=dimensions):
+                values, remainder, issues = parse_dimension_constraints(
+                    f"кухня Анна до {dimensions} до 80000 руб", infer_sides=True)
+                self.assertEqual(issues, [])
+                self.assertEqual(values["dimension_pair"], (350, 250, "max"))
+                self.assertEqual(" ".join(remainder.split()), "кухня Анна до 80000 руб")
+
     def test_compact_pair_units_separators_and_order(self):
         examples = (
             "кухня размер 1.5-2 на 4-4.5 метра",

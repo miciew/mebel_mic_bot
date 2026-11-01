@@ -119,6 +119,8 @@ class AdminWorkflowMiddleware(BaseMiddleware):
         # Старое подтверждение выхода не должно снова вводить пользователя в админку.
         if callback_data.startswith("ap:"):
             return await handler(event, data)
+        if (data.get("voice_expected") and data.get("voice_customer_command") is not None and not in_admin):
+            return await self.deny(event, "Сначала откройте админку и повторите голосовую команду.")
         if not in_admin:
             self.service.store.set_mode(owner, message.chat.id, "admin")
             clear_session(owner)
@@ -127,6 +129,11 @@ class AdminWorkflowMiddleware(BaseMiddleware):
         management = (text in (ADMIN, EXIT_ADMIN, "🏠 Главное меню") or cmd in ("/admin", "/exit_admin", "/start")
                       or callback_data in ("am:home", "am:exit"))
         if management:
+            return await handler(event, data)
+        if (data.get("voice_expected") and data.get("voice_customer_command") is not None
+                and not data.get("voice_pending")):
+            if active:
+                return await admin_mode.pending(message, owner, self.service)
             return await handler(event, data)
         if active and callback_data.startswith(("cu:", "cd:", "oc:", "od:")):
             continuation = (len(active) == 1 and (

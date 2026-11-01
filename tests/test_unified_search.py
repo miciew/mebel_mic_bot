@@ -44,6 +44,97 @@ class UnifiedServiceTests(unittest.TestCase):
         self.patch.start()
         self.addCleanup(self.patch.stop)
 
+    def test_short_names_find_whole_words_in_full_model_names(self):
+        products = self.products.copy()
+        products["Название"] = ["Ясмин 160/200", "Габриэлла Люкс", "Линда без ПМ", "ARMONIYA (Армония)"]
+        with patch.object(catalog, "CATALOG_CACHE", products):
+            for text, expected in (("Ясмин", "MIC00001"), ("Ясмин 160", "MIC00001"),
+                                   ("Габриэлла", "MIC00002"), ("Линда", "MIC00003"),
+                                   ("Армония", "MIC00004"), ("ARMONIYA", "MIC00004")):
+                with self.subTest(text=text), patch("services.query_parser.ask_llm_manager", side_effect=AssertionError("Known model")):
+                    request = parse_search_request(products, text)
+                    self.assertEqual(request.params["name"], text.lower())
+                    self.assertEqual([p["ID"] for p in execute_search(products, request.params).products], [expected])
+            request = parse_search_request(products, "Яс", allow_llm=False, allow_unknown_name=True)
+            result = execute_search(products, request.params)
+            self.assertEqual(result.products, [])
+            self.assertEqual(result.missing_model, "яс")
+
+    def test_short_model_preserves_category_color_budget_dimensions_and_factory(self):
+        products = self.products.copy()
+        products["Название"] = ["Ясмин 160/200", "Ясмин 180/200", "Ясмин 160/200", "Ясминка"]
+        products["Категория"] = "Кровать"
+        products["Размер"] = ["200x160x90", "200x180x90", "200x160x90", "200x160x90"]
+        products["Цвет"] = ["Белый", "Белый", "Серый", "Белый"]
+        products["Фабрика"] = ["Вега", "Вега", "Другая", "Вега"]
+        products["Механизм"] = ["Подъемный", "Без механизма", "Подъемный", "Подъемный"]
+        with patch.object(catalog, "CATALOG_CACHE", products):
+            request = parse_search_request(products,
+                "кровать Ясмин белая до 80000 длина от 190 до 210 см ширина от 150 до 170 см", allow_llm=False)
+            self.assertEqual(request.params["name"], "ясмин")
+            self.assertEqual(request.params["category"], "кровать")
+            self.assertEqual(request.params["max_price"], 80000)
+            self.assertEqual(request.params["min_length_cm"], 190)
+            self.assertEqual(request.params["max_width_cm"], 170)
+            self.assertEqual([p["ID"] for p in execute_search(products, request.params).products], ["MIC00001"])
+            request = parse_search_request(products, "Ясмин фабрика Вега", allow_llm=False)
+            self.assertEqual(request.params["name"], "ясмин")
+            self.assertEqual(request.params["factory"], "вега")
+            self.assertEqual({p["ID"] for p in execute_search(products, request.params).products}, {"MIC00001", "MIC00002"})
+            request = parse_search_request(products, "кровать Ясмин с подъемным механизмом белая", allow_llm=False)
+            self.assertEqual(request.params["name"], "ясмин")
+            self.assertEqual(request.params["mechanism"], "Подъемный")
+            self.assertEqual([p["ID"] for p in execute_search(products, request.params).products], ["MIC00001"])
+
+    def test_unknown_name_is_optional_and_distinct_from_incompatible_filters(self):
+        self.assertEqual(parse_search_request(self.products, "Сандра", allow_llm=False).params, {})
+        request = parse_search_request(self.products, "Сандра", allow_llm=False, allow_unknown_name=True)
+        self.assertEqual(request.params, {"name": "сандра"})
+        result = execute_search(self.products, request.params)
+        self.assertEqual(result.products, [])
+        self.assertEqual(result.missing_model, "сандра")
+        request = parse_search_request(self.products, "кухня Анна белая до 60000", allow_llm=False)
+        result = execute_search(self.products, request.params)
+        self.assertEqual(result.products, [])
+        self.assertIsNone(result.missing_model)
+        for text in ("60000", "???", "белая", "до 3,5 на 2,5 метра"):
+            with self.subTest(text=text):
+                request = parse_search_request(self.products, text, allow_llm=False, allow_unknown_name=True)
+                self.assertNotIn("name", request.params)
+
+    def test_maximum_corner_pair_does_not_become_model_for_any_corner_category(self):
+        for category in ("кухня", "диван", "шкаф", "стол"):
+            products = pd.DataFrame([
+                {"ID": identifier, "Название": "Анна", "Категория": category,
+                 "Подкатегория": subcategory, "Размер": size, "Цена": 70000, "Фото": ""}
+                for identifier, size, subcategory in (
+                    ("exact", "350x250", "Угловой"),
+                    ("smaller", "320x230", "Угловой"),
+                    ("rotated", "230x320", "Угловой"),
+                    ("long", "360x240", "Угловой"),
+                    ("wide", "340x260", "Угловой"),
+                    ("straight", "320x230", "Прямой"),
+                    ("missing", "", "Угловой"),
+                )
+            ])
+            with patch.object(catalog, "CATALOG_CACHE", products):
+                for dimensions in ("3,5 на 2,5 метра", "2,5 на 3,5 метра", "350x250 см", "3500*2500 мм"):
+                    with self.subTest(category=category, dimensions=dimensions):
+                        request = parse_search_request(products, f"угловой {category} до {dimensions}", allow_llm=False)
+                        self.assertEqual(request.issues, [])
+                        self.assertNotIn("name", request.params)
+                        self.assertEqual(request.params["corner_size_mode"], "max")
+                        self.assertEqual(request.params["dimension_pair"], (350, 250, "max"))
+                        self.assertEqual({p["ID"] for p in execute_search(products, request.params).products},
+                                         {"exact", "smaller", "rotated"})
+                for model, expected in (("Анна", {"exact", "smaller", "rotated"}), ("Несуществующая", set())):
+                    with self.subTest(category=category, model=model):
+                        request = parse_search_request(products, f"угловой {category} {model} до 3,5 на 2,5 метра до 80000 руб",
+                                                       allow_llm=False)
+                        self.assertEqual(request.params["name"], model.lower())
+                        self.assertEqual(request.params["max_price"], 80000)
+                        self.assertEqual({p["ID"] for p in execute_search(products, request.params).products}, expected)
+
     def test_model_color_and_inclusive_size_range(self):
         for text in ("кухня анна от 2 до  2.5 метров белая",
                      "кухня Анна белая длиной от 2 до 2,5 метров"):
@@ -188,6 +279,58 @@ class UnifiedJourneys(unittest.IsolatedAsyncioTestCase):
     send = audit.CustomerJourneys.send
     click = audit.CustomerJourneys.click
     replies = audit.CustomerJourneys.replies
+
+    async def test_short_model_from_main_menu_and_category_question_reaches_cards(self):
+        products = kitchens()
+        products["Название"] = ["Ясмин 160/200", "Габриэлла Люкс", "Линда без ПМ", "Сканди с теснением"]
+        catalog.CATALOG_CACHE = products
+        for text, expected in (("Ясмин", "MIC00001"), ("Габриэлла", "MIC00002"),
+                               ("Линда", "MIC00003"), ("Сканди", "MIC00004")):
+            with self.subTest(text=text):
+                conversation.clear_session(1)
+                if text == "Линда":
+                    await self.send(ITEM_MENU_SEARCH)
+                await self.send(text)
+                self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], [expected])
+                self.assertEqual(conversation.get_session(1)["query"]["name"], text.lower())
+
+    async def test_unknown_model_has_specific_message_and_no_products(self):
+        catalog.CATALOG_CACHE = kitchens()
+        await self.send("Сандра")
+        self.assertEqual(conversation.get_search_results(1), [])
+        self.assertTrue(any("Модель «сандра» не найдена в каталоге" in (reply.text or "") for reply in self.replies()))
+        self.assertFalse(any("Не удалось распознать запрос" in (reply.text or "") for reply in self.replies()))
+
+    async def test_unrecognized_budget_answer_does_not_start_unknown_model_search(self):
+        await self.send(ITEM_MENU_SEARCH)
+        await self.send("диван")
+        self.assertEqual(conversation.get_current_question(1), "max_price")
+        await self.send("Не знаю")
+        self.assertNotIn("name", conversation.get_session(1)["query"])
+        self.assertEqual(conversation.get_current_question(1), "max_price")
+
+    async def test_maximum_pair_before_category_preserves_both_bounds_after_answer(self):
+        for category in ("кухня", "диван"):
+            with self.subTest(category=category):
+                conversation.clear_session(1)
+                products = kitchens()
+                products["Категория"] = category
+                products["Подкатегория"] = "Угловой"
+                products["Размер"] = ["350x250", "320x230", "230x320", "340x260"]
+                catalog.CATALOG_CACHE = products
+                catalog.QUESTIONS_CACHE = pd.DataFrame([
+                    {"category": "*", "field": "category", "question": "Какая мебель?",
+                     "column": "Категория", "order": 1},
+                ])
+                await self.send("до 3,5 на 2,5 метра")
+                self.assertEqual(conversation.get_current_question(1), "category")
+                await self.send(category)
+                query = conversation.get_session(1)["query"]
+                self.assertNotIn("name", query)
+                self.assertEqual(query["corner_size_mode"], "max")
+                self.assertEqual(query["dimension_pair"], (350, 250, "max"))
+                self.assertEqual({p["ID"] for p in conversation.get_search_results(1)},
+                                 {"MIC00001", "MIC00002", "MIC00003"})
 
     async def test_wardrobe_subcategory_reaches_dialog_and_results(self):
         catalog.CATALOG_CACHE = wardrobes()

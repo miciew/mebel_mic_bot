@@ -18,6 +18,7 @@ class Navigation:
 
 HOME = Navigation("🏠 Главное меню", "home")
 SEARCH = Navigation(ITEM_MENU_SEARCH, "search", client_only=True)
+NEW_CUSTOMER = Navigation("➕ Новый клиент", "admin", admin_only=True)
 COMMANDS = {
     "главное меню": HOME, "в главное меню": HOME, "меню": HOME,
     "избранное": Navigation(FAVORITES, "favorites", client_only=True),
@@ -101,6 +102,13 @@ def search_command(text):
                      r"(?:начать|начни(?:те)?)\s+поиск|поиск(?:\s+(?:мебели|товаров))?)"
                      r"(?:\s+|[:,.]\s*|$)(.*)$", value)
     return match[1].strip() if match else None
+
+
+def new_customer_command(text):
+    """Команда отделяется от данных без изменения регистра ФИО и адресов."""
+    match = re.match(r'^\s*(?:пожалуйста[,\s]+)?(?:(?:добавь|создай)[\s.,:;]+нового[\s.,:;]+клиента|'
+                     r'новый[\s.,:;]+клиент)(?=$|[\s.,:;!—–-])(?P<data>.*)$', text, re.I | re.S)
+    return match['data'].lstrip(" \t\r\n.,:;!—–-") if match else None
 
 
 def requested_screen(text):

@@ -67,6 +67,8 @@ async def present_results(message, result, *, user_id=None):
     session["awaiting_no_results_action"] = not bool(result.products)
     set_search_results(user_id, result.products)
     text = format_search_summary(session["query"], len(result.products))
+    if result.missing_model:
+        text = f"Модель «{result.missing_model}» не найдена в каталоге.\n\n" + text
     if result.missing:
         text += "\nНе найдены ID: " + ", ".join(result.missing)
     if result.ambiguous:
@@ -176,7 +178,9 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
                     return
                 if get_session(user_id) is not session or session.get("search_revision", 0) != revision:
                     return
-            request = request_override or parse_search_request(catalog, text, allow_llm=current_field in (None, "category"))
+            request = request_override or parse_search_request(catalog, text,
+                allow_llm=current_field in (None, "category"),
+                allow_unknown_name=current_field in (None, "category") and not session.get("pending_dimensions"))
         if legacy_hint == "name" and not request.params:
             from services.name_search import normalize_name
             name = normalize_name(text)

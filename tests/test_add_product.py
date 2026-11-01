@@ -600,7 +600,7 @@ class CreationJourneys(unittest.IsolatedAsyncioTestCase):
 class BuyerVideoTests(unittest.IsolatedAsyncioTestCase):
     async def test_details_still_show_description_when_all_media_fail(self):
         from handlers import dialog
-        message = SimpleNamespace(answer=AsyncMock())
+        message = SimpleNamespace(answer=AsyncMock(), chat=SimpleNamespace(type="private"))
         callback = SimpleNamespace(from_user=SimpleNamespace(id=1), data="product:details:1",
                                    message=message, answer=AsyncMock())
         product = dict(PRODUCT, ID="1", Фото="https://test/bad")
@@ -634,7 +634,7 @@ class BuyerVideoTests(unittest.IsolatedAsyncioTestCase):
     async def test_details_send_mixed_album_in_original_order(self):
         from handlers import dialog
         message = SimpleNamespace(answer_video=AsyncMock(), answer_photo=AsyncMock(),
-                                  answer_media_group=AsyncMock(), answer=AsyncMock())
+                                  answer_media_group=AsyncMock(), answer=AsyncMock(), chat=SimpleNamespace(type="private"))
         callback = SimpleNamespace(from_user=SimpleNamespace(id=1), data="product:details:1",
                                    message=message, answer=AsyncMock())
         product = dict(PRODUCT, ID="1", Фото="https://test/a.png\nhttps://test/b.mp4")

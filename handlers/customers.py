@@ -46,6 +46,17 @@ def reference(customer):
     return f"{customer['name']}\n{customer['phone']}\n{customer['customer_id']}"
 
 
+def search_summary(customer):
+    def value(key):
+        return " ".join(str(customer.get(key) or "").split()) or "пусто"
+
+    birthday = customer.get("birth_date")
+    birthday = birthday.strftime("%d.%m.%Y") if birthday else "пусто"
+    return (f"{value('name')} {birthday}\n{value('phone')}\n"
+            f"Прописка: {value('registration_address')}\n"
+            f"Фактический адрес: {value('actual_address')}")
+
+
 def profile(values, status, guarantor=None):
     return (f"{values.get('name') or '—'}\n{format_date(values.get('birth_date'))}\n\n"
             f"Основной телефон:\n{values.get('phone') or '—'}\n\n"
@@ -88,7 +99,7 @@ async def show_results(message, owner, workflow, token, page=0):
     rows, lines = [], [f"Найдено клиентов: {len(identifiers)}"]
     for index in range(page * PAGE, min(len(identifiers), (page + 1) * PAGE)):
         customer = workflow.customers.get(snapshot, identifiers[index])
-        lines.append(reference(customer) + "\n" + format_date(customer["birth_date"]))
+        lines.append(f"{index + 1}] {search_summary(customer)}")
         rows.append([(f"{index + 1}. {customer['name']} · {customer['phone']}"[:100], f"cu:{token}:pick:{index}")])
     navigation = []
     if page:
@@ -129,7 +140,7 @@ async def show_draft(message, draft, workflow, *, page=0):
                                  reply_markup=keyboard(edit_rows(prefix)) if index == len(chunks) - 1 else None)
         return
     if stage == "collecting":
-        text = ("Пришлите данные клиента свободным текстом — одним или несколькими сообщениями.\n\n"
+        text = ("Пришлите данные клиента текстом или голосом — одним или несколькими сообщениями.\n\n"
                 "Например:\nИванов Иван Иванович 12.03.1980 89281234567\n"
                 "Прописка: Москва, ул. Примерная, 1\nДоп телефон: 89181111111\n\n"
                 "Можно указать серию и номер паспорта, фактический адрес, поручителя и комментарий.\n"
@@ -235,6 +246,27 @@ async def customers_home(message: Message, customer_workflow=None):
     if customer_workflow is None:
         return await message.answer("Раздел клиентов временно недоступен.")
     await home(message, message.from_user.id, customer_workflow)
+
+
+class VoiceCustomerCommand(Filter):
+    async def __call__(self, message: Message, voice_expected=None, voice_customer_command=None):
+        return bool(voice_expected) and voice_customer_command is not None
+
+
+@router.message(VoiceCustomerCommand(), InAdmin())
+async def new_customer_voice(message: Message, voice_customer_command, customer_workflow=None):
+    owner, workflow = message.from_user.id, customer_workflow
+    if not permitted(owner, message, workflow):
+        return await message.answer("Создание клиента временно недоступно. Откройте админку и повторите команду.")
+    try:
+        draft = await workflow.start(owner, message.chat.id, message.from_user.full_name)
+        if voice_customer_command.strip():
+            draft = workflow.collect_text(draft, message.message_id, voice_customer_command)
+            await message.answer("Разбираю данные клиента и проверяю поля…")
+            draft = await workflow.prepare_text(draft)
+        await show_draft(message, draft, workflow)
+    except Exception as error:
+        await failure(message, owner, workflow, error)
 
 
 @router.callback_query(F.data.startswith("cu:"))

@@ -2,6 +2,7 @@ import asyncio
 import copy
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,7 +17,7 @@ from config import ADMIN_ID
 from handlers.publications import publish, publish_by_id, republish, republish_callback
 from services.channel_publisher import ChannelPublisher
 from services.publication_media import format_channel_product, publication_plan, split_text, validate_image, photo_urls, price
-from services.publication_sheets import (STATUS, PublicationSheets, channel_reference, destinations,
+from services.publication_sheets import (STATUS, PUBLICATION_LINK, PublicationSheets, channel_reference, destinations,
                                         normalized, product_id, records, routes_from_values)
 from services.publication_store import PublicationStore
 
@@ -24,7 +25,7 @@ from services.publication_store import PublicationStore
 def product(identifier="125", **fields):
     return {"ID": identifier, "Название": "Аделина", "Категория": "Спальня", "Подкатегория": "Спальный гарнитур",
             "Описание": "Полное описание", "Цена": "120.000 ₽", "Фото": "https://example.test/a.jpg",
-            "Показывать": "Нет", STATUS: "опубликовать", **fields}
+            "Показывать": "Нет", STATUS: "опубликовать", PUBLICATION_LINK: "", **fields}
 
 
 class FakeSheets:
@@ -33,6 +34,7 @@ class FakeSheets:
         self.routes = [({"спальня"}, "https://t.me/channel_one")]
         self.mark_calls = 0
         self.fail_mark = False
+        self.fail_after_mark = False
 
     def read(self):
         return copy.deepcopy(self.products), self.routes
@@ -40,15 +42,18 @@ class FakeSheets:
     def current(self, identifier):
         return copy.deepcopy(next(p for p in self.products if product_id(p) == identifier))
 
-    def mark_published(self, identifier):
+    def mark_published(self, identifier, links):
         self.mark_calls += 1
         if self.fail_mark:
             raise RuntimeError("Google Sheets временно недоступен")
         for p in self.products:
             if product_id(p) == identifier:
+                p[PUBLICATION_LINK] = "\n".join(dict.fromkeys(links))
                 if normalized(p[STATUS]) not in ("опубликовать", "опубликовано"):
                     return False
                 p[STATUS] = "Опубликовано"
+                if self.fail_after_mark:
+                    raise TimeoutError("Ответ Sheets потерян после записи")
                 return True
         raise ValueError("ID отсутствует")
 
@@ -56,7 +61,7 @@ class FakeSheets:
 class FormattingAndRoutingTests(unittest.TestCase):
     def test_exact_template_and_optional_type(self):
         self.assertEqual(format_channel_product(product()),
-                         "Название: Аделина\n\nID: #125\nТип: #Спальный_гарнитур\n\nПолное описание\n\nЦена: 120 000 ₽"
+                         "Название: Аделина\n\nID: #125\nТип: #Спальный_гарнитур\n\nПолное описание\n\n✅ Цена: 120 000 руб"
                          "\n\n_________________________________\n\n"
                          "Для заказа пришлите нам ссылку / скрин / ID на товар в ватсап:\n\n"
                          "➖ https://wa.me/+79270677177\n➖ https://wa.me/+79270677177\n\n"
@@ -66,7 +71,7 @@ class FormattingAndRoutingTests(unittest.TestCase):
 
     def test_sheet_currency_format(self):
         for value in ("р.150\u00a0000", "150,000.00", "150.000,00", "150 000 ₽"):
-            self.assertEqual(price(value), "150 000 ₽")
+            self.assertEqual(price(value), "150 000 руб")
 
     def test_multiple_categories_same_channel_and_duplicate_headers(self):
         routes = routes_from_values([
@@ -112,11 +117,95 @@ class FormattingAndRoutingTests(unittest.TestCase):
     def test_mark_by_current_id_after_sort(self):
         sheets = PublicationSheets("https://docs.google.com/spreadsheets/d/example/export?gid=0", "unused")
         sheets.title = "Товары"
-        sheets._values = Mock(return_value=[["ID", STATUS], ["other", "опубликовать"], ["125", "опубликовать"]])
+        sheets._values = Mock(return_value=[["ID", STATUS, PUBLICATION_LINK], ["other", "опубликовать"], ["125", "опубликовать"]])
         sheets._request = Mock(return_value={})
-        self.assertTrue(sheets.mark_published("125"))
-        self.assertIn("B3", sheets._request.call_args.args[1])
-        self.assertEqual(sheets._request.call_args.kwargs["json"], {"values": [["Опубликовано"]]})
+        self.assertTrue(sheets.mark_published("125", ["https://t.me/c/123/10"]))
+        self.assertEqual(sheets._request.call_args.args, ("POST", "/values:batchUpdate"))
+        data = sheets._request.call_args.kwargs["json"]
+        self.assertEqual(data, {"valueInputOption": "RAW", "data": [
+            {"range": "'Товары'!C3", "values": [["https://t.me/c/123/10"]]},
+            {"range": "'Товары'!B3", "values": [["Опубликовано"]]},
+        ]})
+
+
+class PublicationSheetsLinkTests(unittest.TestCase):
+    def setUp(self):
+        self.values = [["Название", PUBLICATION_LINK, STATUS, "ID", "Цена", "Комментарий"],
+                       ["Другой", "https://t.me/c/123/1", "опубликовать", "other", "100", "Сохранить"],
+                       ["Товар", "https://t.me/c/123/2", "опубликовать", "125", "200", "Не менять"]]
+        self.sheets = PublicationSheets("https://docs.google.com/spreadsheets/d/example/export?gid=0", "unused")
+        self.sheets.title = "Товары"
+        self.sheets._values = Mock(side_effect=lambda title: copy.deepcopy(self.values) if title == "Товары" else
+                                   [["Категории", "Ссылки на каналы"], ["спальня", "@channel_one"]])
+
+        def write(method, suffix, **kwargs):
+            self.assertEqual((method, suffix), ("POST", "/values:batchUpdate"))
+            self.assertEqual(kwargs["json"]["valueInputOption"], "RAW")
+            for item in kwargs["json"]["data"]:
+                match = re.search(r"!([A-Z]+)(\d+)$", item["range"])
+                column = 0
+                for letter in match[1]:
+                    column = column * 26 + ord(letter) - 64
+                self.values[int(match[2]) - 1][column - 1] = item["values"][0][0]
+            return {}
+
+        self.sheets._request = Mock(side_effect=write)
+        self.links = ["https://t.me/c/123/10", "https://t.me/c/456/20"]
+
+    def test_only_link_and_status_cells_change_after_rows_are_reordered(self):
+        self.values[1], self.values[2] = self.values[2], self.values[1]
+        before = copy.deepcopy(self.values)
+        self.assertTrue(self.sheets.mark_published("125", self.links))
+        expected = copy.deepcopy(before)
+        expected[1][1:3] = ["\n".join(self.links), "Опубликовано"]
+        self.assertEqual(self.values, expected)
+        self.assertEqual(self.sheets._request.call_count, 1)
+
+    def test_retry_after_applied_write_is_idempotent(self):
+        writer = self.sheets._request.side_effect
+        def lost_response(*args, **kwargs):
+            writer(*args, **kwargs)
+            raise TimeoutError("Response lost")
+        self.sheets._request.side_effect = lost_response
+        with self.assertRaises(TimeoutError):
+            self.sheets.mark_published("125", self.links)
+        self.sheets._request.reset_mock(side_effect=True)
+        self.assertTrue(self.sheets.mark_published("125", self.links))
+        self.sheets._request.assert_not_called()
+
+    def test_republish_updates_link_even_when_status_is_already_published(self):
+        self.values[2][2] = "Опубликовано"
+        self.assertTrue(self.sheets.mark_published("125", self.links))
+        self.assertEqual(self.values[2][1], "\n".join(self.links))
+        self.assertEqual(len(self.sheets._request.call_args.kwargs["json"]["data"]), 1)
+
+    def test_manual_cancellation_is_preserved_but_sent_links_are_recorded(self):
+        self.values[2][2] = "не публиковать"
+        self.assertFalse(self.sheets.mark_published("125", self.links))
+        self.assertEqual(self.values[2][1:3], ["\n".join(self.links), "не публиковать"])
+
+    def test_missing_column_duplicate_or_missing_id_never_writes(self):
+        original = copy.deepcopy(self.values)
+        self.values[0][1] = "Не та колонка"
+        with self.assertRaises(ValueError):
+            self.sheets.read()
+        with self.assertRaises(ValueError):
+            self.sheets.mark_published("125", self.links)
+        self.values = copy.deepcopy(original)
+        self.values[1][3] = "125"
+        with self.assertRaises(ValueError):
+            self.sheets.mark_published("125", self.links)
+        self.values = original
+        with self.assertRaises(ValueError):
+            self.sheets.mark_published("missing", self.links)
+        self.sheets._request.assert_not_called()
+
+    def test_column_beyond_z_and_duplicate_urls(self):
+        self.values = [["ID", STATUS] + [f"Поле {i}" for i in range(24)] + [PUBLICATION_LINK],
+                       ["125", "опубликовать"] + ["Сохранить"] * 24 + [""]]
+        self.assertTrue(self.sheets.mark_published("125", [*self.links, self.links[0]]))
+        self.assertEqual(self.values[1][-1], "\n".join(self.links))
+        self.assertEqual(self.sheets._request.call_args.kwargs["json"]["data"][0]["range"], "'Товары'!AA2")
 
 
 class PublisherTests(unittest.IsolatedAsyncioTestCase):
@@ -198,6 +287,7 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sheets.products[1][STATUS], "опубликовать")
         notices = [c.args[1] for c in self.bot.send_message.call_args_list]
         self.assertTrue(any("https://t.me/c/123/10" in n and "https://t.me/c/456/10" in n for n in notices))
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/10\nhttps://t.me/c/456/10")
 
     async def test_missing_photo_stops_batch_and_reports_id(self):
         self.sheets.products[0]["Фото"] = ""
@@ -230,6 +320,7 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
         self.bot.send_photo.side_effect = [SimpleNamespace(message_id=10), TelegramBadRequest(method=SendPhoto(chat_id=1, photo="x"), message="bad")]
         await self.publisher.publish(self.bot)
         self.assertEqual(self.sheets.products[0][STATUS], "опубликовать")
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "")
         self.bot.send_photo.reset_mock(side_effect=True)
         restarted = ChannelPublisher(self.sheets, PublicationStore(self.path), ADMIN_ID, downloader=self.downloader)
         await restarted.publish(self.bot)
@@ -265,10 +356,40 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
     async def test_status_write_failure_only_retries_status(self):
         self.sheets.fail_mark = True
         await self.publisher.publish(self.bot)
+        self.assertFalse(self.store.job("125")["complete"])
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "")
         self.sheets.fail_mark = False
-        await self.publisher.publish(self.bot)
+        restarted = ChannelPublisher(self.sheets, PublicationStore(self.path), ADMIN_ID, downloader=self.downloader)
+        await restarted.publish(self.bot)
         self.assertEqual(self.bot.send_photo.await_count, 1)
         self.assertEqual(self.sheets.products[0][STATUS], "Опубликовано")
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/10")
+
+    async def test_lost_sheet_response_recovers_links_without_sending_again(self):
+        self.sheets.fail_after_mark = True
+        await self.publisher.publish_id(self.bot, "125")
+        self.assertFalse(self.store.job("125")["complete"])
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/10")
+        self.sheets.fail_after_mark = False
+        restarted = ChannelPublisher(self.sheets, PublicationStore(self.path), ADMIN_ID, downloader=self.downloader)
+        await restarted.publish_id(self.bot, "125")
+        self.assertTrue(self.store.job("125")["complete"])
+        self.assertEqual(self.bot.send_photo.await_count, 1)
+
+    async def test_republish_sheet_failure_recovers_new_link_without_republishing(self):
+        await self.publisher.publish_id(self.bot, "125")
+        token, _ = await self.prepare_repeat()
+        self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
+        self.sheets.fail_mark = True
+        await self.publisher.confirm_republish(self.bot, token, "0")
+        self.assertFalse(self.store.job("125")["complete"])
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/10")
+        self.sheets.fail_mark = False
+        restarted = ChannelPublisher(self.sheets, PublicationStore(self.path), ADMIN_ID, downloader=self.downloader)
+        await restarted.publish_id(self.bot, "125")
+        self.assertTrue(self.store.job("125")["complete"])
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/777")
+        self.assertEqual(self.bot.send_photo.await_count, 2)
 
     async def test_admin_failure_only_retries_notification(self):
         self.sheets.products = [product()]
@@ -306,6 +427,7 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(notices), 1)
         links = [line for line in notices[0].splitlines() if line.startswith("https://t.me/")]
         self.assertEqual(links, ["https://t.me/c/123/20", "https://t.me/c/456/20"])
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "\n".join(links))
         self.assertEqual(len(self.store.step("125", -100123, 0)["messages"]), 10)
 
     async def test_concurrent_command_rejected(self):
@@ -331,7 +453,7 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
         self.bot.send_photo.reset_mock()
         token, draft = await self.prepare_repeat()
         self.bot.send_photo.assert_not_called()
-        self.assertIn("99 000 ₽", draft["text"])
+        self.assertIn("99 000 руб", draft["text"])
         self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
         await self.publisher.confirm_republish(self.bot, token, "0")
         self.bot.send_photo.assert_awaited_once()
@@ -345,6 +467,7 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.store.job("125")["complete"])
         self.assertEqual(self.sheets.products[0][STATUS], "Опубликовано")
         self.assertTrue(any("/777" in c.args[1] for c in self.bot.send_message.call_args_list))
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/777")
 
     async def test_republish_all_channels_and_double_confirmation(self):
         self.sheets.routes.append(({"спальня"}, "@channel_two"))

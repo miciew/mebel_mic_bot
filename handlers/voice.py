@@ -8,7 +8,8 @@ from aiogram.types import CallbackQuery, Message, User
 from config import is_admin
 from services.catalog import get_catalog
 from services.conversation import get_session, clear_session, create_session
-from services.voice_commands import HOME, SEARCH, navigation, navigation_error, navigation_intent, requested_screen, search_command
+from services.voice_commands import (HOME, SEARCH, NEW_CUSTOMER, navigation, navigation_error,
+                                     navigation_intent, requested_screen, search_command, new_customer_command)
 from services.voice_context import VoiceContexts, interaction
 from services.voice_search import normalize_spoken_search
 from services.voice_transcription import MAX_VOICE_BYTES, VoiceBuffer, VoiceUnavailable
@@ -107,7 +108,8 @@ class VoiceInputMiddleware(BaseMiddleware):
                 or before != self.signature(state, self.status(owner, chat, data), get_session(owner))):
             return await message.answer("Раздел изменился. Голосовое сообщение не применено; повторите его.")
 
-        command = navigation(text, state.name, mode=status[0])
+        customer_text = new_customer_command(text)
+        command = NEW_CUSTOMER if customer_text is not None else navigation(text, state.name, mode=status[0])
         search_text = search_command(text) if command is None else None
         if search_text == "":
             command = SEARCH
@@ -115,7 +117,7 @@ class VoiceInputMiddleware(BaseMiddleware):
         # Клиентская команда не должна попадать в административный черновик.
         # Показываем существующий выбор продолжения/отмены под workflow guard.
         pending_navigation = bool(status[1] and status[0] == "admin"
-                                  and (new_search or command is not None and command.client_only))
+                                  and (customer_text is not None or new_search or command is not None and command.client_only))
         if pending_navigation:
             command, new_search = HOME, False
         if command is not None:
@@ -128,19 +130,27 @@ class VoiceInputMiddleware(BaseMiddleware):
                 return await message.answer("Не удалось определить раздел в команде: «" + text + "». "
                                             "Повторите, например: «Открой избранное», «Главное меню» или «Начать поиск».",
                                             parse_mode=None)
-            if status[1]:
+            workflow = data.get("customer_workflow")
+            draft = workflow.store.active(owner, chat) if workflow and status[0] == "admin" else None
+            customer_input = bool(len(status[1]) == 1 and draft and draft["kind"] == "create_customer"
+                                  and draft["stage"] == "collecting" and not draft["payload"].get("ai_parsed")
+                                  and not text.startswith("/"))
+            if status[1] and not customer_input:
+                if draft and draft["kind"] == "create_customer" and draft["payload"].get("ai_parsed"):
+                    return await message.answer("Данные клиента уже разобраны. Для исправления нажмите "
+                                                "«Изменить данные» и отправьте исправленную форму текстом.")
                 return await message.answer("В текущей операции голосовое заполнение пока не подключено. "
                                             "Напишите данные текстом. Черновик сохранён.")
-            if status[0] == "admin":
+            if status[0] == "admin" and not customer_input:
                 return await message.answer("Вы в админке. Можно голосом открыть раздел или выйти из админки. "
                                             "Для поиска товаров сначала выйдите и откройте поиск.")
-            if (not new_search and (state.name != "search" or session is None)) or text.startswith("/"):
+            if not customer_input and ((not new_search and (state.name != "search" or session is None)) or text.startswith("/")):
                 return await message.answer("Для голосового поиска сначала откройте «Поиск мебели» "
                                             "или скажите «Начать поиск». Можно также сказать «Открой избранное» "
                                             "или «Главное меню».")
-            refinement = (session.get("refinement") or {}) if session and not new_search else {}
+            refinement = (session.get("refinement") or {}) if session and not new_search and not customer_input else {}
             try:
-                translated = (text if refinement.get("model_prompt") else
+                translated = (text if customer_input or refinement.get("model_prompt") else
                               normalize_spoken_search(search_text if new_search else text, get_catalog()))
             except ValueError:
                 return await message.answer("Не удалось разобрать сумму в голосовом запросе. Уточните её текстом.")
@@ -163,7 +173,8 @@ class VoiceInputMiddleware(BaseMiddleware):
         converted = message.model_copy(update={"voice": None, "text": translated,
                                                 "entities": [], "reply_to_message": reply}).as_(message.bot)
         forwarded = dict(data, voice_expected=(key, state, state.revision), voice_new_search=new_search,
-                         voice_navigation=command, voice_mode=status[0], voice_pending=pending_navigation)
+                         voice_navigation=command, voice_mode=status[0], voice_pending=pending_navigation,
+                         voice_customer_command=customer_text, voice_customer_target=status[1])
         token = interaction.set((key, state, state.revision, None))
         try:
             return await handler(converted, forwarded)
@@ -186,6 +197,8 @@ class VoiceDispatchGuard(BaseMiddleware):
             command = data.get("voice_navigation")
             if mode != data.get("voice_mode") and not (command and command.mode_switch):
                 return await event.answer("Режим изменился. Голосовое сообщение не применено; повторите его.")
+            if active != data.get("voice_customer_target"):
+                return await event.answer("Операция изменилась. Голосовое сообщение не применено; повторите его.")
             if command:
                 error = navigation_error(command, mode, admin)
                 if error:
