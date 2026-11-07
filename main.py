@@ -1,6 +1,7 @@
 import asyncio
 import os
 import logging
+import sqlite3
 from contextlib import suppress
 
 from aiogram import Bot, Dispatcher, BaseMiddleware
@@ -55,8 +56,14 @@ from services.waiting import WaitingIndicators, WaitingMiddleware, WaitingReques
 from config import VOICE_MAX_SECONDS, VOICE_QUEUE_SIZE
 from handlers.customers import router as customers_router
 from services.admin_workflows import AdminWorkflows
+from services.telegram_media_cache import configure_media_cache
+from config import TELEGRAM_MEDIA_CACHE_PATH
 from handlers.admin_mode import router as admin_mode_router
 from handlers.admin_middleware import AdminWorkflowMiddleware
+from handlers.admin_search import AdminSearchPresentation
+from handlers.search_return import router as search_return_router
+from handlers.product_gallery import router as product_gallery_router
+from handlers.search_explanation import router as search_explanation_router
 from services.dropbox_storage import DropboxStorage
 from config import (PRODUCT_DRAFTS_DB_PATH, DROPBOX_APP_KEY, DROPBOX_APP_SECRET,
                     DROPBOX_REFRESH_TOKEN, DROPBOX_ACCESS_TOKEN, FAVORITES_DB_PATH,
@@ -211,6 +218,11 @@ async def main():
     dp["voice_transcriber"] = voice_transcriber
     voice_contexts = VoiceContexts()
     voice_input = VoiceInputMiddleware(voice_contexts, max_seconds=VOICE_MAX_SECONDS, max_pending=VOICE_QUEUE_SIZE)
+    bot.session.middleware(AdminSearchPresentation())
+    try:
+        configure_media_cache(TELEGRAM_MEDIA_CACHE_PATH)
+    except (OSError, sqlite3.Error):
+        logging.getLogger(__name__).warning("Кеш медиа Telegram недоступен; используется обычная отправка")
     bot.session.middleware(ScreenObserver(voice_contexts))
     dp.message.outer_middleware(voice_input)
     dp.callback_query.outer_middleware(voice_input)
@@ -227,6 +239,9 @@ async def main():
     dp.include_router(orders_router)
     dp.include_router(admin_mode_router)
     dp.include_router(product_actions_router)
+    dp.include_router(product_gallery_router)
+    dp.include_router(search_return_router)
+    dp.include_router(search_explanation_router)
     dp.include_router(catalog_check_router)
     dp.include_router(diagnostics_router)
     dp.include_router(edit_product_router)
@@ -310,10 +325,6 @@ async def main():
 
 # ==========================================================
 
-print("=" * 50)
-print("МИЦ МЕБЕЛЬ BOT")
-print("PID:", os.getpid())
-print("=" * 50)
-
 if __name__ == "__main__":
-    asyncio.run(main())
+    from services.bot_runtime import run_bot
+    raise SystemExit(run_bot(main, BOT_TOKEN))

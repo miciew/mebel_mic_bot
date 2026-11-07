@@ -1,11 +1,12 @@
 """Настройки карточек и лимита подбора из листа «Данные»; чтение из кэша."""
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 import re
 
 from config import DOC_SHEETS_URL, GOOGLE_SERVICE_ACCOUNT_FILE, PUBLICATION_DATA_SHEET
 from services.publication_sheets import PublicationSheets, normalized
+from services.search_settings import (FILTER_SETTINGS_SHEET, parse_filter_settings, install_search_fields)
 
 logger = logging.getLogger(__name__)
 SETTINGS_TIMEOUT = 60
@@ -47,6 +48,7 @@ class CardSettings:
     details: tuple[str, ...]
     admin: tuple[str, ...]
     search_limit: int | None = None
+    search_fields: tuple[str, ...] | None = None
 
 
 _settings = None
@@ -99,12 +101,19 @@ def _install_settings(settings):
     _settings = settings
     if settings.search_limit is not None:
         _search_limit = settings.search_limit
+    install_search_fields(settings.search_fields)
 
 
 def fetch_card_settings():
     sheets = PublicationSheets(DOC_SHEETS_URL, GOOGLE_SERVICE_ACCOUNT_FILE, PUBLICATION_DATA_SHEET)
     try:
-        return parse_card_settings(sheets._values(sheets.data_sheet))
+        settings = parse_card_settings(sheets._values(sheets.data_sheet))
+        try:
+            fields = parse_filter_settings(sheets._values(FILTER_SETTINGS_SHEET))
+            settings = replace(settings, search_fields=fields)
+        except Exception as error:
+            logger.warning("Параметры фильтра поиска не обновлены (%s); сохранён предыдущий кэш", type(error).__name__)
+        return settings
     finally:
         sheets.close()
 

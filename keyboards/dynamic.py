@@ -103,8 +103,9 @@ def product_action_rows(product_id, *, admin=False, favorite=False, personal=Tru
         ])
     if admin and personal:
         rows.extend([
+            [InlineKeyboardButton(text="🔗 Публикации в каналах", callback_data=f"pl:open:{token}")],
             [InlineKeyboardButton(text="📷 Добавить фото", callback_data=f"adm:media:{token}"),
-             InlineKeyboardButton(text="⭐ Главное фото", callback_data=f"adm:main:{token}")],
+             InlineKeyboardButton(text="🖼 Галерея", callback_data=f"adm:gallery:{token}")],
             [InlineKeyboardButton(text="✏️ Изменить товар", callback_data=f"adm:edit:{token}")],
             [InlineKeyboardButton(text="✏️ Изменить цену", callback_data=f"adm:price:{token}"),
              InlineKeyboardButton(text="✏️ Изменить опт цену", callback_data=f"adm:wholesale:{token}")],

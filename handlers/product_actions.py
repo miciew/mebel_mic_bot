@@ -8,15 +8,17 @@ from services.catalog import get_catalog
 from services.formatter import get_product_id
 from services.product_errors import STAGE
 from services.product_lookup import product_from_callback
+from services.search_return import attach_search, capture_search
 
 router = Router(name="product_actions")
 PRICE_FIELDS = {"price": "Цена", "wholesale": "Опт цена"}
 EDIT_ACTIONS = ("edit", *PRICE_FIELDS)
-PRODUCT_ACTIONS = ("media", "main", *EDIT_ACTIONS)
+PRODUCT_ACTIONS = ("media", "main", "gallery", *EDIT_ACTIONS)
 
 
 @router.callback_query(F.data.startswith("adm:"))
-async def open_action(callback: CallbackQuery, media_addition=None, product_editor=None, product_creator=None):
+async def open_action(callback: CallbackQuery, media_addition=None, product_editor=None, product_creator=None,
+                      search_return_context=None):
     from handlers.dialog import answer_product_callback
 
     owner = callback.from_user.id
@@ -35,10 +37,12 @@ async def open_action(callback: CallbackQuery, media_addition=None, product_edit
         await answer_product_callback(callback, "Товар недоступен или его ID неоднозначен", show_alert=True)
         return
     await answer_product_callback(callback)
-    await begin_action(callback, get_product_id(product), action, media_addition, product_editor, product_creator)
+    await begin_action(callback, get_product_id(product), action, media_addition, product_editor, product_creator,
+                       search_return_context=search_return_context)
 
 
-async def begin_action(callback, identifier, action, media_addition=None, product_editor=None, product_creator=None):
+async def begin_action(callback, identifier, action, media_addition=None, product_editor=None, product_creator=None,
+                       *, search_return_context=None):
     """Общий вход из клиентской карточки и отчёта по полной таблице."""
     owner, message = callback.from_user.id, callback.message
     if (not is_admin(owner) or not isinstance(message, Message) or message.chat.type != "private"
@@ -60,10 +64,14 @@ async def begin_action(callback, identifier, action, media_addition=None, produc
                         raise ValueError("Сначала завершите текущий черновик товара или отправьте /cancel.")
                 if editing:
                     draft = await service.begin(owner, message.chat.id, identifier, price_field=PRICE_FIELDS.get(action))
+                    attach_search(service, owner, draft, search_return_context or capture_search(
+                        owner, identifier, message_id=message.message_id))
                     await edit_product.show(message, draft)
                 else:
                     draft = await service.begin(owner, message.chat.id, identifier,
-                                                mode="main_photo" if action == "main" else "append")
+                                                mode={"main": "main_photo", "gallery": "gallery"}.get(action, "append"))
+                    attach_search(service, owner, draft, search_return_context or capture_search(
+                        owner, identifier, message_id=message.message_id))
                     await add_media.show(message, draft)
         except Exception as error:
             report = edit_product.report_error if editing else add_media.report_error

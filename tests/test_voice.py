@@ -12,7 +12,7 @@ from aiogram.types import Update
 from config import ADMIN_ID, ITEM_MENU_SEARCH, ITEM_MENU_DELIVERY
 from handlers import search_refinement
 from handlers.voice import VoiceInputMiddleware, VoiceDispatchGuard
-from keyboards.main_menu import FAVORITES, REFINE_SEARCH, LEGACY_REFINE_SEARCH
+from keyboards.main_menu import ADMIN, FAVORITES, REFINE_SEARCH, LEGACY_REFINE_SEARCH
 from keyboards.admin_menu import ADMIN_TITLE, DELIVERY, EXIT_ADMIN, CUSTOMERS, ORDERS, PAYMENTS, OVERDUE, NEW_ORDER
 from services import conversation
 from services.voice_commands import COMMANDS, navigation, navigation_error
@@ -287,12 +287,101 @@ class VoiceRoutingTests(admin_tests.AdminModeRoutingTests):
     async def test_all_client_sections_are_blocked_in_admin_mode(self):
         await self.say("Открой админку", user=ADMIN_ID)
         for phrase in ("Открой избранное", "Открой каталог", "Открой мои подборки", "Условия рассрочки",
-                       "Менеджер", "Начать поиск", "Уточнить поиск", "Покажи варианты"):
+                       "Менеджер"):
             with self.subTest(phrase=phrase):
                 await self.say(phrase, user=ADMIN_ID)
                 self.assertIn("Сначала выйдите из админки", self.messages[-1].text)
                 self.assertEqual(self.mode(), "admin")
                 self.assertIsNone(conversation.get_session(ADMIN_ID))
+
+    async def test_admin_voice_search_opens_from_menu_and_accepts_followup_queries(self):
+        await self.say("Открой админку", user=ADMIN_ID)
+        await self.say("Начать поиск", user=ADMIN_ID)
+        self.assertEqual(self.screen(ADMIN_ID), "search")
+        await self.say("диван до 60 тысяч", user=ADMIN_ID)
+        session = conversation.get_session(ADMIN_ID)
+        self.assertEqual(session["query"]["max_price"], 60000)
+        self.assertEqual(session["search_results"][0]["ID"], "125")
+        self.assertIn("adm:price:125", [b.callback_data for b in self.buttons()])
+        self.assertNotIn("fav:add:125", [b.callback_data for b in self.buttons()])
+        self.assertEqual(self.mode(), "admin")
+        await self.say("Главное меню", user=ADMIN_ID)
+        self.assertEqual(self.screen(ADMIN_ID), "admin")
+        self.assertEqual(self.messages[-1].text, ADMIN_TITLE)
+
+    async def test_explicit_admin_voice_search_replaces_readonly_customer_search(self):
+        await self.send("/admin", user=ADMIN_ID)
+        self.drafts.view(ADMIN_ID, ADMIN_ID, "customer_search", input_mode=True)
+        await self.say("Найди диван", user=ADMIN_ID)
+        self.assertEqual(self.drafts.input(ADMIN_ID, ADMIN_ID)["action"], "product_search")
+        self.assertEqual(conversation.get_session(ADMIN_ID)["search_results"][0]["ID"], "125")
+        self.assertEqual(self.screen(ADMIN_ID), "search")
+
+    async def test_admin_voice_refinement_uses_existing_budget_handler(self):
+        await self.send("/admin", user=ADMIN_ID)
+        await self.say("Найди диван", user=ADMIN_ID)
+        await self.say("Измени поиск", user=ADMIN_ID)
+        state = conversation.get_session(ADMIN_ID)["refinement"]
+        await self.press(f"rf:{state['token']}:custom", user=ADMIN_ID, message=self.messages[-1])
+        await self.say("до 30000", user=ADMIN_ID)
+        self.assertEqual(conversation.get_session(ADMIN_ID)["query"]["max_price"], 30000)
+        self.assertEqual(self.mode(), "admin")
+
+    async def test_voice_dimensions_refinement_replaces_sizes_in_both_modes(self):
+        for user in (1, ADMIN_ID):
+            with self.subTest(user=user):
+                if user == ADMIN_ID:
+                    await self.say("Открой админку", user=user)
+                await self.say("Найди диван", user=user)
+                session = conversation.get_session(user)
+                session["query"]["max_height_cm"] = 120
+                await self.say("Измени поиск", user=user)
+                state = session["refinement"]
+                await self.press(f"rf:{state['token']}:open:dimensions", user=user, message=self.messages[-1])
+                await self.say("Длина от 2 до 3 метров, ширина до 2 метров.", user=user)
+                self.assertEqual(session["query"]["min_length_cm"], 200)
+                self.assertEqual(session["query"]["max_length_cm"], 300)
+                self.assertEqual(session["query"]["max_width_cm"], 200)
+                self.assertNotIn("max_height_cm", session["query"])
+                self.assertEqual(session["query"]["category"], "диван")
+                self.assertEqual(self.mode(user), "admin" if user == ADMIN_ID else "client")
+
+    async def test_voice_island_model_without_category_finds_only_island(self):
+        self.products.loc[self.products.index[0], ["Название", "Категория", "Подкатегория"]] = ["Анна", "Кухня", "Островок"]
+        self.products.loc[self.products.index[1], ["Название", "Категория", "Подкатегория"]] = ["Анна", "Кухня", "Прямой"]
+        await self.say("Найди островок Анна")
+        session = conversation.get_session(1)
+        self.assertEqual(session["query"]["sub_category"], "островок")
+        self.assertEqual(session["query"]["category"], "кухня")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], [str(self.products.iloc[0]["ID"])])
+
+    async def test_stale_admin_voice_waiting_for_guard_does_not_replace_selected_input(self):
+        await self.send("/admin", user=ADMIN_ID)
+        self.drafts.view(ADMIN_ID, ADMIN_ID, "customer_search", input_mode=True)
+        original = conversation.create_session(ADMIN_ID)
+        original["query"] = {"name": "Сохранить"}
+        entered = asyncio.Event()
+
+        async def recognize(_):
+            entered.set()
+            return "Найди диван"
+
+        self.engine.recognize.side_effect = recognize
+        lock = self.admin.lock(ADMIN_ID)
+        await lock.acquire()
+        task = asyncio.create_task(self.say("ignored", user=ADMIN_ID))
+        try:
+            await asyncio.wait_for(entered.wait(), 2)
+            await asyncio.sleep(0)
+            self.assertFalse(task.done())
+            # Новый update меняет ревизию до получения предыдущим owner-lock.
+            await self.send(ADMIN, user=ADMIN_ID)
+        finally:
+            lock.release()
+            await task
+        self.assertEqual(self.drafts.input(ADMIN_ID, ADMIN_ID)["action"], "customer_search")
+        self.assertIs(conversation.get_session(ADMIN_ID), original)
+        self.assertIn("Раздел изменился", self.messages[-1].text)
 
     async def test_user_commands_prompt_for_existing_draft_without_changes(self):
         await self.send("/edit_product 125", user=ADMIN_ID)
@@ -362,7 +451,8 @@ class VoiceRoutingTests(admin_tests.AdminModeRoutingTests):
         for prefix in ("найди", "начать поиск", "начни поиск", "начните поиск"):
             await self.say(prefix + " угловой диван", user=ADMIN_ID)
             self.assertEqual(self.mode(), "admin")
-            self.assertIsNone(conversation.get_session(ADMIN_ID))
+            self.assertEqual(self.screen(ADMIN_ID), "search")
+            self.assertEqual(conversation.get_session(ADMIN_ID)["query"]["category"], "диван")
 
     async def test_explicit_search_preserves_unfinished_admin_draft(self):
         await self.send("/edit_product 125", user=ADMIN_ID)

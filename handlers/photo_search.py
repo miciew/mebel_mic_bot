@@ -15,6 +15,7 @@ from services.id_search import _id_index
 from services.photo_search import PhotoSearch, PhotoIndexNotReady, PhotoSearchBusy
 from services.photo_worker import MAX_IMAGE_BYTES, InvalidPhoto
 from services.unified_search import parse_search_request, candidate_catalog, SearchResult
+from services.search_sorting import sort_search_products
 
 photo_search_menu = search_menu
 
@@ -133,6 +134,7 @@ async def search_photo(message: Message, photo_search: PhotoSearch, *, reuse_pho
         candidates = candidate_catalog(get_catalog(), session["query"])
         allowed = {str(value).strip().casefold() for value in candidates.get("ID", [])}
         products = [product for product in products if str(product["ID"]).strip().casefold() in allowed]
+        products = sort_search_products(products, session["query"].get("sort"))
         from handlers.unified_search import present_results
         await present_results(message, SearchResult(products=products), user_id=user_id)
     except PhotoIndexNotReady:

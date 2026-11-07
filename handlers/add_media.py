@@ -8,6 +8,7 @@ from config import is_admin
 from services.media_addition import MediaAddition
 from services.product_errors import STAGE, log_product_error
 from services.product_sheets import media_links
+from handlers.search_return import return_keyboard
 
 router = Router(name="add_media")
 
@@ -29,6 +30,10 @@ def keyboard(draft):
 
 
 async def show(message, draft):
+    if draft.get("mode") == "gallery":
+        from handlers.product_gallery import show as show_gallery
+        await show_gallery(message, draft)
+        return
     main_photo = draft.get("mode") == "main_photo"
     if draft["stage"] == "complete":
         if main_photo:
@@ -39,13 +44,15 @@ async def show(message, draft):
                     f"Всего у товара: {draft['total']}.")
         if not draft.get("cache_refreshed"):
             text += "\nКаталог обновится при следующем автоматическом обновлении."
-        await message.answer(text, parse_mode=None)
+        from handlers.publications import publication_keyboard
+        await message.answer(text, parse_mode=None,
+                             reply_markup=publication_keyboard(draft["identifier"], return_keyboard(draft)))
         return
     if draft["stage"] == "cancelled":
         text = "Добавление медиа отменено."
         if any(item.get("url") for item in draft["media"]):
             text += " Уже загруженные файлы сохранены в Dropbox."
-        await message.answer(text, parse_mode=None)
+        await message.answer(text, parse_mode=None, reply_markup=return_keyboard(draft))
         return
     text = f"{draft['product'].get('Категория', '')} «{draft['product']['Название']}», ID {draft['identifier']}.\n"
     if draft["stage"] == "saving":
@@ -147,7 +154,8 @@ class ActiveMedia(Filter):
         if not allowed(message):
             return False
         draft = media_addition.store.get(message.from_user.id)
-        return bool(draft and draft["chat"] == message.chat.id and draft["stage"] not in ("complete", "cancelled"))
+        return bool(draft and draft.get("mode") != "gallery" and draft["chat"] == message.chat.id
+                    and draft["stage"] not in ("complete", "cancelled"))
 
 
 async def act(message, service, owner, draft, action):

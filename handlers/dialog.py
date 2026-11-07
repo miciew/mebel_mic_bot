@@ -5,7 +5,6 @@ import logging
 import sqlite3
 
 from config import is_admin
-from services.diagnostics import bot_diagnostics
 from services.favorites import get_favorites_store
 
 from services.catalog import catalog_refresh_loop, get_catalog
@@ -58,6 +57,7 @@ from services.mechanisms import normalize_mechanism
 from services.colors import ANY_COLOR, normalize_color_filter
 from services.text_delivery import send_card_text
 from services.product_detail_media import send_detail_media
+from services.product_card_media import send_card_media
 
 from services.search import search
 
@@ -201,6 +201,8 @@ async def send_no_results(message: Message):
         parse_mode=None,
         reply_markup=no_results_keyboard(),
     )
+    from handlers.search_explanation import offer_empty_search
+    await offer_empty_search(message, user_id)
 
 
 # ==========================================================
@@ -649,15 +651,67 @@ async def check_product_message(callback: CallbackQuery):
     return True
 
 
-async def send_current_product(callback: CallbackQuery, index):
+async def send_current_product(callback: CallbackQuery, index, *, force_card=True):
     products = get_search_results(callback.from_user.id)
     product = find_current_product(products, get_product_id(products[index]) or str(index))
     if product is None:
         await callback.message.answer("Товар больше недоступен. Начните новый поиск.", parse_mode=None)
         return
     set_search_index(callback.from_user.id, index)
+    options = {"force_card": True} if force_card else {}
     await send_product(callback.message, product, index=index, total=len(products),
-                       user_id=callback.from_user.id)
+                       user_id=callback.from_user.id, **options)
+
+
+async def send_results_list(message, user_id, page=0):
+    from services.search_results_view import list_page
+    session = get_session(user_id)
+    products = get_search_results(user_id)
+    if not session or not products:
+        await message.answer("Список товаров уже недоступен. Начните новый поиск.", parse_mode=None)
+        return
+    text, keyboard, page = list_page(products, page)
+    previous = session.get("results_list_message_id")
+    if previous and message.message_id == previous:
+        try:
+            await message.bot.edit_message_text(text=text, chat_id=message.chat.id, message_id=previous,
+                                               parse_mode=None, reply_markup=keyboard)
+            return
+        except TelegramBadRequest as error:
+            if "message is not modified" in error.message.lower():
+                return
+            if not any(reason in error.message.lower() for reason in
+                       ("message to edit not found", "message can't be edited")):
+                raise
+    sent = await message.answer(text, parse_mode=None, reply_markup=keyboard)
+    session["results_list_message_id"] = sent.message_id
+    remember_product_message(user_id, sent)
+
+
+@router.callback_query(F.data.startswith("results:"))
+async def results_callback(callback: CallbackQuery):
+    session = get_session(callback.from_user.id)
+    if not await check_product_message(callback):
+        return
+    owner = callback.from_user.id
+    if get_session(owner) is not session or callback.message.message_id not in session.get("product_message_ids", set()):
+        await callback.message.answer("Этот поиск уже завершён. Используйте результаты последнего поиска.", parse_mode=None)
+        return
+    products = get_search_results(owner)
+    try:
+        _, action, raw_value = callback.data.split(":")
+        value = int(raw_value)
+        if action in ("open", "cards") and 0 <= value < len(products):
+            if action == "cards":
+                session["search_view"] = "cards"
+            await send_current_product(callback, value, force_card=True)
+        elif action in ("list", "page") and 0 <= value < max(1, (len(products) + 9) // 10):
+            session["search_view"] = "list"
+            await send_results_list(callback.message, owner, value)
+        else:
+            await callback.message.answer("Список устарел. Начните новый поиск.", parse_mode=None)
+    except (ValueError, TypeError):
+        await callback.message.answer("Кнопка списка недоступна. Начните новый поиск.", parse_mode=None)
 
 
 async def show_name_results(message: Message, text: str):
@@ -759,15 +813,21 @@ async def send_product(
     *,
     keyboard=None,
     track_search=True,
+    force_card=False,
 ):
 
 
-    from services.product_media import video_url
     # бот печатает...
     await typing(target)
 
     if user_id is None:
         user_id = target.from_user.id
+
+    session = get_session(user_id)
+    search_card = track_search and keyboard is None and bool((session or {}).get("search_results"))
+    if search_card and session.get("search_view", "cards") == "list" and not force_card:
+        await send_results_list(target, user_id, index // 10)
+        return
 
     product_id = get_product_id(product)
 
@@ -777,8 +837,6 @@ async def send_product(
     text = format_product(
         product, viewer_id=user_id if target.chat.type == "private" else None
     )
-    fits_caption = len(text.encode("utf-16-le")) // 2 <= 1000
-
     keyboard = keyboard if keyboard is not None else product_keyboard(
         product_id,
         index=index,
@@ -786,47 +844,27 @@ async def send_product(
         whatsapp_url=product_whatsapp_url(product),
         **product_options(product_id, user_id, personal=target.chat.type == "private"),
     )
+    if search_card:
+        keyboard.inline_keyboard.insert(2, [InlineKeyboardButton(
+            text="📋 К списку" if session.get("search_view") == "list" else "📋 Список",
+            callback_data=f"results:list:{index // 10}",
+        )])
 
-    # ------------------------------------------------------
-    # Первое фото товара
-    # ------------------------------------------------------
-
-    photo_value = product.get("Фото", "")
-
-    photos = []
-
-    if photo_value:
-        photos = [
-            url.strip()
-            for url in str(photo_value).splitlines()
-            if url.strip().startswith(("http://", "https://"))
-        ]
-
-    print("📸 ФОТО ТОВАРА:", photos)
-
-    if photos:
-
-        try:
-            send_media = target.answer_video if video_url(photos[0]) else target.answer_photo
-            sent = await send_media(
-                **({"video": photos[0]} if video_url(photos[0]) else {"photo": photos[0]}),
-                caption=text if fits_caption else None,
-                parse_mode="HTML",
-                reply_markup=keyboard if fits_caption else None,
+    media_messages = await send_card_media(target, product, text, keyboard)
+    if media_messages:
+        sent = media_messages[0]
+        if len(media_messages) > 1:
+            # Telegram не поддерживает inline-кнопки у альбомов.
+            # Описание остаётся подписью альбома, здесь только управление.
+            sent = await target.answer(
+                "\u2063",  # Невидимый символ: Telegram требует непустой текст.
+                parse_mode=None, reply_markup=keyboard,
             )
-            if fits_caption:
-                if track_search:
-                    remember_product_message(user_id, sent)
-                return
+        if track_search:
+            remember_product_message(user_id, sent)
+        return
 
-        except Exception as error:
-            bot_diagnostics.record_error("Отправка фото товара", error)
-            print(f"❌ Ошибка отправки фото: {error}")
-
-    # ------------------------------------------------------
-    # Если фото нет
-    # ------------------------------------------------------
-
+    # Без доступных медиа сохраняем текст карточки и все действия.
     sent = await send_card_text(target, text, reply_markup=keyboard)
     if track_search:
         remember_product_message(user_id, sent)

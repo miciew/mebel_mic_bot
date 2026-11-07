@@ -194,11 +194,16 @@ class SettingsRefreshTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fetch_reads_data_without_publication_routes_and_closes_client(self):
         client = Mock(data_sheet="Данные")
-        client._values.return_value = [settings.HEADERS, ["Название", "Описание", "Опт цена"]]
+        from services.search_settings import FILTER_SETTINGS_SHEET, FILTER_SETTINGS_HEADER
+        client._values.side_effect = [
+            [settings.HEADERS, ["Название", "Описание", "Опт цена"]],
+            [[FILTER_SETTINGS_HEADER], ["Название, Цена"]],
+        ]
         with patch("services.card_settings.PublicationSheets", return_value=client):
             fetched = settings.fetch_card_settings()
         self.assertEqual(fetched.summary, ("Название",))
-        client._values.assert_called_once_with("Данные")
+        self.assertEqual([call.args[0] for call in client._values.call_args_list], ["Данные", FILTER_SETTINGS_SHEET])
+        self.assertEqual(fetched.search_fields, ("name", "budget"))
         client.read.assert_not_called()
         client.close.assert_called_once()
 

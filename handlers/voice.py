@@ -117,7 +117,8 @@ class VoiceInputMiddleware(BaseMiddleware):
         # Клиентская команда не должна попадать в административный черновик.
         # Показываем существующий выбор продолжения/отмены под workflow guard.
         pending_navigation = bool(status[1] and status[0] == "admin"
-                                  and (customer_text is not None or new_search or command is not None and command.client_only))
+                                  and (customer_text is not None or new_search or command is not None
+                                       and (command.client_only or command.screen == "search")))
         if pending_navigation:
             command, new_search = HOME, False
         if command is not None:
@@ -141,9 +142,6 @@ class VoiceInputMiddleware(BaseMiddleware):
                                                 "«Изменить данные» и отправьте исправленную форму текстом.")
                 return await message.answer("В текущей операции голосовое заполнение пока не подключено. "
                                             "Напишите данные текстом. Черновик сохранён.")
-            if status[0] == "admin" and not customer_input:
-                return await message.answer("Вы в админке. Можно голосом открыть раздел или выйти из админки. "
-                                            "Для поиска товаров сначала выйдите и откройте поиск.")
             if not customer_input and ((not new_search and (state.name != "search" or session is None)) or text.startswith("/")):
                 return await message.answer("Для голосового поиска сначала откройте «Поиск мебели» "
                                             "или скажите «Начать поиск». Можно также сказать «Открой избранное» "
@@ -156,12 +154,13 @@ class VoiceInputMiddleware(BaseMiddleware):
                 return await message.answer("Не удалось разобрать сумму в голосовом запросе. Уточните её текстом.")
             reply = None
             # Именованное поле меняется локально, без повторного разбора запроса.
-            prompt = refinement.get("model_prompt") or refinement.get("budget_prompt")
+            prompt = refinement.get("model_prompt") or refinement.get("budget_prompt") or refinement.get("dimensions_prompt")
             if prompt:
-                from handlers.search_refinement import BUDGET_PROMPT, MODEL_PROMPT
+                from handlers.search_refinement import BUDGET_PROMPT, MODEL_PROMPT, DIMENSIONS_PROMPT
                 reply = Message(message_id=prompt, date=message.date, chat=message.chat,
                                 from_user=User(id=message.bot.id, is_bot=True, first_name="Bot"),
-                                text=MODEL_PROMPT if refinement.get("model_prompt") else BUDGET_PROMPT).as_(message.bot)
+                                text=(MODEL_PROMPT if refinement.get("model_prompt") else
+                                      DIMENSIONS_PROMPT if refinement.get("dimensions_prompt") else BUDGET_PROMPT)).as_(message.bot)
         try:
             unchanged = (self.contexts.items.get(key) is state
                          and before == self.signature(state, self.status(owner, chat, data), get_session(owner)))
@@ -208,9 +207,11 @@ class VoiceDispatchGuard(BaseMiddleware):
                     return await event.answer("Операция уже завершена. Повторите команду в текущем разделе.")
                 from handlers.admin_mode import pending
                 return await pending(event, key[0], data["admin_workflows"])
+            if prepare := data.get("prepare_admin_search"):
+                prepare()
             if data.get("voice_new_search"):
-                if mode == "admin" or active:
-                    return await event.answer("Для поиска товаров сначала завершите текущую операцию и выйдите из админки.")
+                if active:
+                    return await event.answer("Для поиска товаров сначала завершите или отмените текущую операцию.")
                 # Только явная голосовая команда начинает новый поиск; текстовые сценарии не затрагиваются.
                 clear_session(key[0])
                 create_session(key[0])["search_mode"] = "unified"

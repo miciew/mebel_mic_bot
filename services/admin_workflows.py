@@ -7,6 +7,7 @@ from .crm.drafts import CRMDrafts, DraftError, FINISHED
 from .crm.journal import dumps
 
 LABELS = {"add_product": "Добавление товара", "edit_product": "Редактирование товара",
+          "gallery": "Галерея товара",
           "add_media": "Добавление фото и видео", "main_photo": "Главное фото товара",
           "create_customer": "Новый клиент", "edit_customer": "Редактирование клиента",
           "create_order": "Новый заказ", "edit_order": "Редактирование заказа",
@@ -50,6 +51,8 @@ class AdminWorkflows:
                 if draft["chat"] != chat_id:
                     raise DraftError("Черновик связан с другим чатом. Требуется проверка администратора.")
                 selected = "main_photo" if kind == "add_media" and draft.get("mode") == "main_photo" else kind
+                if kind == "add_media" and draft.get("mode") == "gallery":
+                    selected = "gallery"
                 result.append(Workflow(selected, draft["token"], draft["revision"], draft, True))
         return result
 
@@ -74,13 +77,15 @@ class AdminWorkflows:
         if not workflow.legacy:
             self.store.cancel(owner, chat_id, workflow.token, workflow.revision)
             return "Операция отменена."
-        service = self.legacy["add_media" if workflow.kind == "main_photo" else workflow.kind]
+        service = self.legacy["add_media" if workflow.kind in ("main_photo", "gallery") else workflow.kind]
         async with service.lock:
             with service.store.exclusive():
                 workflow = self.current(owner, chat_id, target)
                 result = await service.cancel(owner, workflow.draft)
         if any(w.token == workflow.token for w in self.active(owner, chat_id)):
             raise DraftError("Сохранение ещё не завершено. Продолжите текущую операцию.")
+        if workflow.kind == "gallery":
+            return "Галерея закрыта. Сохранённые изменения остаются у товара."
         return result if isinstance(result, str) else (
             "Изменения уже сохранены." if result["stage"] == "complete" else "Операция отменена.")
 

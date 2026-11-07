@@ -11,7 +11,7 @@ from handlers import search_refinement
 from keyboards.main_menu import REFINE_SEARCH, LEGACY_REFINE_SEARCH, SHOW_RESULTS, NEW_SEARCH
 from services import catalog, conversation, cache
 from services.search import filter_for_question, search
-from services.search_refinement import changed_query, facet_options, parse_budget
+from services.search_refinement import changed_query, facet_options, parse_budget, dimensions_description
 from services.unified_search import execute_search
 import test_product_features as product_features
 
@@ -31,6 +31,59 @@ def products():
 
 
 class RefinementServiceTests(unittest.TestCase):
+    def test_dimensions_replace_all_prior_axes_and_preserve_other_filters(self):
+        query = {"category": "кухня", "name": "анна", "sub_category": "островок", "color": "белый",
+                 "factory": "казахстан", "min_price": 30000, "photo": True, "ids": ["K1"],
+                 "length_cm": 350, "width_cm": 250, "min_height_cm": 60, "max_depth_cm": 80,
+                 "dimension_pair": (350, 250, "exact"), "corner_size_mode": "exact"}
+        before = deepcopy(query)
+        changed = changed_query(query, "dimensions", "длина от 1,5 до 2 м, ширина до 90 см", catalog=products())
+        self.assertEqual(changed["min_length_cm"], 150)
+        self.assertEqual(changed["max_length_cm"], 200)
+        self.assertEqual(changed["max_width_cm"], 90)
+        for key in ("length_cm", "width_cm", "min_height_cm", "max_depth_cm", "dimension_pair", "corner_size_mode"):
+            self.assertNotIn(key, changed)
+        for key in ("category", "name", "sub_category", "color", "factory", "min_price", "photo", "ids"):
+            self.assertEqual(changed[key], query[key])
+        self.assertEqual(query, before)
+        self.assertIn("Длина: от 150 до 200 см", dimensions_description(changed))
+
+    def test_dimensions_recalculate_inferred_form_and_clear_it_without_clearing_explicit_form(self):
+        base = {"category": "кухня", "name": "анна"}
+        corner = changed_query(base, "dimensions", "до 3,5 на 2,5 метра", catalog=products())
+        self.assertEqual(corner["sub_category"], "угловой")
+        self.assertEqual(corner["corner_size_mode"], "max")
+        self.assertIn("Стороны угла: до 350 × до 250 см", dimensions_description(corner))
+        straight = changed_query(corner, "dimensions", "длина до 2 м", catalog=products())
+        self.assertEqual(straight["sub_category"], "прямой")
+        self.assertNotIn("width_cm", straight)
+        self.assertEqual(changed_query(corner, "dimensions"), base)
+        explicit = {**corner, "sub_category": "Угловой"}
+        explicit.pop("inferred_subcategory")
+        self.assertEqual(changed_query(explicit, "dimensions"), {**base, "sub_category": "Угловой"})
+        self.assertEqual(dimensions_description(base), "не заданы")
+
+    def test_dimensions_reject_invalid_ambiguous_or_partially_parsed_values(self):
+        query = {"category": "кухня", "min_length_cm": 100}
+        for text in ("...", "", "до 350", "длина -3 м", "ширина 0 см", "длина от 4 до 3 м",
+                     "длина 2 м длина 3 м", "от 200 до 300 см от 250 см", "длина 200 см ширина неизвестна 42"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                changed_query(query, "dimensions", text)
+        self.assertEqual(query, {"category": "кухня", "min_length_cm": 100})
+
+    def test_corner_dimension_refinement_uses_same_exact_range_and_rotated_side_rules(self):
+        frame = products().iloc[:3].copy()
+        frame["Подкатегория"] = "Угловой"
+        frame["Размер"] = ["350x250", "230x320", "360x240"]
+        base = {"category": "кухня", "name": "анна", "sub_category": "угловой"}
+        for text, expected in (("3,5 на 2,5 метра", {"K1"}),
+                               ("до 3,5 на 2,5 метра", {"K1", "K2"}),
+                               ("длина от 3 до 3,5 м, ширина до 2,5 м", {"K1"}),
+                               ("3-3,5 на 2-2,4 метра", {"K2"})):
+            with self.subTest(text=text):
+                changed = changed_query(base, "dimensions", text, catalog=frame)
+                self.assertEqual({p["ID"] for p in execute_search(frame, changed).products}, expected)
+
     def test_model_change_is_local_and_preserves_filters_but_replaces_other_selectors(self):
         query = {"name": "свет", "category": "диван", "sub_category": "прямой", "color": "бежевый",
                  "min_price": 30000, "max_price": 50000, "min_length_cm": 150,
@@ -145,6 +198,57 @@ class RefinementRoutingTests(unittest.IsolatedAsyncioTestCase):
     def identifiers(self, user=1):
         return [p["ID"] for p in conversation.get_search_results(user)]
 
+    async def test_dimensions_next_message_changes_results_and_clear_preserves_other_conditions(self):
+        self.products["Размер"] = ["200x60", "350x250", "240x60", "150x60", "160x60"]
+        query = {"category": "кухня", "name": "анна", "sub_category": "Прямой", "color": "серый",
+                 "max_price": 65000, "max_length_cm": 150, "max_height_cm": 200}
+        conversation.create_session(1)["query"] = deepcopy(query)
+        with patch("services.query_parser.ask_llm_manager", side_effect=AssertionError("No AI")):
+            await self.send(REFINE_SEARCH)
+            await self.tap("📐 Размеры")
+            self.assertIn("Длина: до 150 см", self.messages[-1].text)
+            await self.send("длина от 2,2 до 2,5 м")
+            self.assertEqual(self.identifiers(), ["K3"])
+            current = conversation.get_session(1)["query"]
+            self.assertNotIn("max_height_cm", current)
+            self.assertEqual(current["min_length_cm"], 220)
+            self.assertEqual(current["max_length_cm"], 250)
+            for key in ("category", "name", "sub_category", "color", "max_price"):
+                self.assertEqual(current[key], query[key])
+            await self.send(REFINE_SEARCH)
+            await self.tap("📐 Размеры")
+            await self.tap("Убрать размеры")
+        self.assertEqual(conversation.get_session(1)["query"],
+                         {key: value for key, value in query.items() if key not in ("max_length_cm", "max_height_cm")})
+        self.assertEqual(self.identifiers(), ["K3"])
+
+    async def test_dimension_invalid_foreign_stale_and_cancelled_input_keeps_query(self):
+        before = {"category": "кухня", "name": "анна", "max_length_cm": 150}
+        conversation.create_session(1)["query"] = deepcopy(before)
+        await self.send(REFINE_SEARCH)
+        await self.tap("📐 Размеры")
+        prompt = self.messages[-1]
+        await self.send("длина 2 м", user=2, reply_to_message=prompt)
+        self.assertEqual(conversation.get_session(1)["query"], before)
+        await self.send("длина от 4 до 3 м")
+        self.assertIn("граница", self.messages[-1].text)
+        self.assertEqual(conversation.get_session(1)["query"], before)
+        await self.send(REFINE_SEARCH)
+        await self.tap("📐 Размеры")
+        await self.send("длина 2 м", reply_to_message=prompt)
+        self.assertIn("устарел", self.messages[-1].text)
+        self.assertEqual(conversation.get_session(1)["query"], before)
+        await self.send(REFINE_SEARCH)
+        await self.send("длина 2 м", reply_to_message=prompt)
+        self.assertEqual(conversation.get_session(1)["query"], before)
+        await self.send(REFINE_SEARCH)
+        await self.tap("📐 Размеры")
+        await self.tap("↩️ К условиям поиска")
+        self.assertEqual(conversation.get_session(1)["query"], before)
+        await self.tap("📐 Размеры")
+        await self.send(NEW_SEARCH)
+        self.assertEqual(conversation.get_session(1)["query"], {})
+
     async def test_subcategory_and_color_can_be_changed_without_stock_control(self):
         await self.send("кухня Анна")
         self.assertFalse(any((message.text or "").startswith("⚙️ Изменение поиска") for message in self.messages))
@@ -165,8 +269,8 @@ class RefinementRoutingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_panel_order_new_label_and_old_keyboard_compatibility(self):
         conversation.create_session(1)["query"] = {"category": "кухня", "name": "свет"}
-        self.assertEqual(REFINE_SEARCH, "⚙️ Изменить поиска")
-        for label in (REFINE_SEARCH, LEGACY_REFINE_SEARCH):
+        self.assertEqual(REFINE_SEARCH, "⚙️ Изменить поиск")
+        for label in (REFINE_SEARCH, LEGACY_REFINE_SEARCH, "⚙️ Изменить поиска"):
             await self.send(label)
             labels = [button.text.split(":", 1)[0] for row in self.messages[-1].reply_markup.inline_keyboard[:2]
                       for button in row]
@@ -347,6 +451,25 @@ class RefinementRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(service.search.call_args.kwargs["params"]["color"], "серый")
         self.assertTrue(session["query"]["photo"])
         self.assertIsNone(conversation.get_session(self.bot.id))
+
+    async def test_photo_dimensions_reuse_original_image(self):
+        self.products["Размер"] = ["200x60", "350x250", "240x60", "150x60", "160x60"]
+        session = conversation.create_session(1)
+        session["query"] = {"photo": True, "category": "Кухня", "color": "белый"}
+        session["photo_file_id"] = "original-photo"
+        service = SimpleNamespace(search=AsyncMock(return_value=self.products.to_dict("records")))
+        self.dp["photo_search"] = service
+        async def download(file_id, destination):
+            self.assertEqual(file_id, "original-photo")
+            destination.write(b"image")
+        self.stack.enter_context(patch.object(self.bot, "download", new=AsyncMock(side_effect=download)))
+        await self.send(REFINE_SEARCH)
+        await self.tap("📐 Размеры")
+        await self.send("длина до 2,1 м")
+        self.assertEqual(self.identifiers(), ["K1"])
+        self.assertEqual(service.search.call_args.kwargs["params"]["max_length_cm"], 210)
+        self.assertEqual(service.search.call_args.kwargs["params"]["color"], "белый")
+        self.assertTrue(session["query"]["photo"])
 
     async def test_query_changed_during_callback_ack_is_not_overwritten(self):
         await self.send("кухня Анна")

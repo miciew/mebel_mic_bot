@@ -7,10 +7,13 @@ from aiogram import F, Router
 from aiogram.filters import Filter
 from aiogram.types import CallbackQuery, ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from keyboards.main_menu import REFINE_SEARCH, LEGACY_REFINE_SEARCH
+from keyboards.main_menu import REFINE_SEARCH, LEGACY_REFINE_SEARCH, REFINE_SEARCH_ALIASES
 from services.catalog import get_catalog
 from services.conversation import get_session, clear_current_question, save_retry_context, set_search_results
-from services.search_refinement import BUDGETS, FIELDS, PANEL_FIELDS, changed_query, facet_options, parse_budget
+from services.search_refinement import (BUDGETS, FIELDS, FACET_COLUMNS, panel_fields, changed_query, facet_options,
+                                        parse_budget, dimensions_description)
+from services.search_settings import get_search_fields
+from services.search_sorting import SORT_OPTIONS
 from services.unified_search import execute_search
 from services.voice_commands import requested_screen
 
@@ -18,6 +21,7 @@ router = Router(name="search_refinement")
 PAGE_SIZE = 8
 BUDGET_PROMPT = "💰 Бюджет поиска"
 MODEL_PROMPT = "🏷 Модель поиска"
+DIMENSIONS_PROMPT = "📐 Размеры поиска"
 
 
 def personal(message, owner):
@@ -26,7 +30,7 @@ def personal(message, owner):
 
 def fresh_state(session):
     state = {"token": secrets.token_hex(6), "revision": session.get("search_revision", 0),
-             "query": deepcopy(session["query"])}
+             "query": deepcopy(session["query"]), "fields": get_search_fields()}
     session["refinement"] = state
     return state
 
@@ -38,6 +42,8 @@ def current_state(session, token):
         raise ValueError(f"Условия поиска изменились. Откройте «{REFINE_SEARCH}» заново.")
     if any(session.get(key) for key in ("pending_dimensions", "pending_unified_dimensions", "pending_name_choice")):
         raise ValueError("Сначала ответьте на уточняющий вопрос бота или начните новый поиск.")
+    if state.get("fields", get_search_fields()) != get_search_fields():
+        raise ValueError(f"Настройки поиска изменились. Откройте «{REFINE_SEARCH}» заново.")
     return state
 
 
@@ -62,10 +68,17 @@ async def offer_refinement(message, owner=None):
     ) if part) or "любой"
     labels = {"name": query.get("name") or "любая",
               "sub_category": query.get("sub_category") or query.get("subcategory") or "любая",
-              "color": query.get("color") or "любой", "budget": budget}
+              "color": query.get("color") or "любой", "budget": budget,
+              "dimensions": dimensions_description(query)}
+    for field in FACET_COLUMNS:
+        value = query.get(field)
+        labels.setdefault(field, ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else value or "любое")
     rows = [[button(f"{FIELDS[field]}: {str(labels[field])[:48]}", state, f"open:{field}") for field in fields]
-            for fields in PANEL_FIELDS]
+            for fields in panel_fields()]
     rows.extend([
+        [button(("📉 " if order == "price_asc" else "📈 ") + label
+                + (" ✓" if query.get("sort") == order else ""), state, f"sort:{order}")
+         for order, label in SORT_OPTIONS.items()],
         [button("🧹 Снять фильтры", state, "reset"), button("📋 Показать варианты", state, "show")],
         [InlineKeyboardButton(text="🔄 Новый поиск", callback_data="product:new_search"),
          InlineKeyboardButton(text="🏠 Главное меню", callback_data="product:menu")],
@@ -78,11 +91,25 @@ async def show_options(message, owner, field, page=0):
     session = get_session(owner)
     original_query = deepcopy(session["query"])
     revision = session.get("search_revision", 0)
-    if field not in FIELDS:
+    if field not in FIELDS or field not in get_search_fields():
         raise ValueError("Неизвестный фильтр.")
     catalog = get_catalog()
     if catalog is None or catalog.empty:
         raise ValueError("Каталог временно недоступен. Условия поиска сохранены.")
+    if field == "dimensions":
+        state = fresh_state(session)
+        state["field"], state["choices"] = "dimensions", [None]
+        sent = await message.answer(DIMENSIONS_PROMPT + "\nТекущие условия: "
+                                    + dimensions_description(original_query)
+                                    + "\n\nПришлите новые размеры одним сообщением. Они заменят прежние размеры.\n"
+                                    "Например: до 3,5 на 2,5 метра; длина от 3 до 4 м, ширина до 2 м; "
+                                    "высота до 90 см. Остальные условия сохранятся.",
+                                    parse_mode=None, reply_markup=markup([
+                                        [button("Убрать размеры", state, "pick:dimensions:0")],
+                                        [button("↩️ К условиям поиска", state, "home")],
+                                    ]))
+        state["dimensions_prompt"] = sent.message_id
+        return
     if field == "name":
         state = fresh_state(session)
         state["field"], state["choices"] = "name", [None]
@@ -95,10 +122,11 @@ async def show_options(message, owner, field, page=0):
                                     ]))
         state["model_prompt"] = sent.message_id
         return
-    if field in ("sub_category", "color"):
+    if field in FACET_COLUMNS:
         values = await asyncio.to_thread(facet_options, catalog, original_query, field)
         choices = [None, *values]
-        labels = ["Любая подкатегория" if field == "sub_category" else "Любой цвет", *values]
+        any_label = {"sub_category": "Любая подкатегория", "color": "Любой цвет", "category": "Любая категория"}
+        labels = [any_label.get(field, "Без ограничения"), *values]
     elif field == "budget":
         choices = [None, *((None, amount) for amount in BUDGETS)]
         labels = ["Любой бюджет", *(f"До {amount:,} ₽".replace(",", " ") for amount in BUDGETS)]
@@ -161,7 +189,7 @@ async def apply_refinement(message, owner, query, photo_search):
         await present_results(message, result, user_id=owner)
 
 
-@router.message(F.text.in_({REFINE_SEARCH, LEGACY_REFINE_SEARCH}))
+@router.message(F.text.in_(REFINE_SEARCH_ALIASES))
 async def open_refinement(message: Message):
     if not message.from_user:
         return
@@ -177,6 +205,9 @@ async def open_refinement(message: Message):
 
 
 class ModelReply(Filter):
+    def __init__(self, field="name", prompt=MODEL_PROMPT):
+        self.field, self.prompt = field, prompt
+
     async def __call__(self, message: Message):
         text = message.text or ""
         if (not message.from_user or not personal(message, message.from_user.id) or not text
@@ -184,7 +215,7 @@ class ModelReply(Filter):
             return False
         reply = message.reply_to_message
         if (reply and reply.from_user and reply.from_user.id == message.bot.id
-                and (reply.text or "").startswith(MODEL_PROMPT)):
+                and (reply.text or "").startswith(self.prompt)):
             return True
         session = get_session(message.from_user.id)
         state = (session or {}).get("refinement", {})
@@ -192,7 +223,8 @@ class ModelReply(Filter):
             current_state(session, state.get("token"))
         except ValueError:
             return False
-        return state.get("field") == "name" and bool(state.get("model_prompt"))
+        key = "model_prompt" if self.field == "name" else "dimensions_prompt"
+        return state.get("field") == self.field and bool(state.get(key))
 
 
 @router.message(ModelReply())
@@ -218,6 +250,26 @@ class BudgetReply(Filter):
         return bool(message.from_user and personal(message, message.from_user.id) and reply and reply.from_user
                     and reply.from_user.id == message.bot.id and (reply.text or "").startswith(BUDGET_PROMPT)
                     and not (message.text or "").startswith("/"))
+
+
+@router.message(ModelReply("dimensions", DIMENSIONS_PROMPT))
+async def dimensions_reply(message: Message, photo_search=None):
+    owner = message.from_user.id
+    session = get_session(owner)
+    state = (session or {}).get("refinement", {})
+    try:
+        current_state(session, state.get("token"))
+        if state.get("field") != "dimensions" or not state.get("dimensions_prompt"):
+            raise ValueError(f"Запрос размеров устарел. Откройте «{REFINE_SEARCH}» заново.")
+        if message.reply_to_message and state["dimensions_prompt"] != message.reply_to_message.message_id:
+            raise ValueError(f"Запрос размеров устарел. Откройте «{REFINE_SEARCH}» заново.")
+        catalog = get_catalog()
+        if catalog is None or catalog.empty:
+            raise ValueError("Каталог временно недоступен. Условия поиска сохранены.")
+        query = changed_query(session["query"], "dimensions", message.text, catalog=catalog)
+        await apply_refinement(message, owner, query, photo_search)
+    except (ValueError, TypeError) as error:
+        await message.answer(str(error), parse_mode=None)
 
 
 @router.message(BudgetReply())
@@ -271,16 +323,20 @@ async def refine_callback(callback: CallbackQuery, photo_search=None):
         elif action in ("open", "page") and len(parts) == (4 if action == "open" else 5):
             await show_options(message, owner, parts[3], int(parts[4]) if action == "page" else 0)
         elif action == "custom" and len(parts) == 3:
+            if "budget" not in get_search_fields():
+                raise ValueError("Бюджет убран из настроек панели поиска.")
             await ask_budget(message, owner)
+        elif action == "sort" and len(parts) == 4:
+            await apply_refinement(message, owner, changed_query(session["query"], "sort", parts[3]), photo_search)
         elif action in ("show", "reset") and len(parts) == 3:
             query = changed_query(session["query"], "reset") if action == "reset" else deepcopy(session["query"])
             await apply_refinement(message, owner, query, photo_search)
         elif action == "pick" and len(parts) == 5:
             field, index = parts[3], int(parts[4])
-            if state.get("field") != field or not 0 <= index < len(state.get("choices", [])):
+            if field not in get_search_fields() or state.get("field") != field or not 0 <= index < len(state.get("choices", [])):
                 raise ValueError("Вариант устарел. Откройте список условий заново.")
             value = state["choices"][index]
-            if value is not None and field in ("sub_category", "color"):
+            if value is not None and field in FACET_COLUMNS:
                 catalog = get_catalog()
                 if catalog is None or catalog.empty:
                     raise ValueError("Каталог временно недоступен. Условия поиска сохранены.")

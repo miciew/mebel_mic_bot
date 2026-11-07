@@ -3,6 +3,7 @@ mebel-mic-d3b26ff11c0b.json
 data/publications.db*
 data/product_drafts.db*
 data/favorites.db*
+data/telegram_media_cache.db*
 data/crm_operations.db*
 data/crm_smoke_operations.db*
 data/order_drafts.db*

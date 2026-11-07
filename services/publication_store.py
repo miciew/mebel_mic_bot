@@ -42,7 +42,12 @@ class PublicationStore:
                     token TEXT PRIMARY KEY, payload TEXT NOT NULL,
                     expires REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0
                 );
+                CREATE TABLE IF NOT EXISTS publication_link_views (
+                    token TEXT PRIMARY KEY, payload TEXT NOT NULL, expires REAL NOT NULL
+                );
             """)
+            if "sent_at" not in {row[1] for row in db.execute("PRAGMA table_info(steps)")}:
+                db.execute("ALTER TABLE steps ADD COLUMN sent_at TEXT")
 
     @contextmanager
     def connect(self):
@@ -156,6 +161,27 @@ class PublicationStore:
         with self.connect() as db:
             db.execute("UPDATE jobs SET complete=1 WHERE product_id=?", (identifier,))
 
+    def update_payload(self, identifier, payload):
+        with self.connect() as db:
+            db.execute("UPDATE jobs SET payload=? WHERE product_id=?",
+                       (json.dumps(payload, ensure_ascii=False), identifier))
+
+    def create_link_view(self, owner, identifier, links):
+        token = uuid.uuid4().hex
+        with self.connect() as db:
+            db.execute("DELETE FROM publication_link_views WHERE expires < ?", (time.time(),))
+            db.execute("INSERT INTO publication_link_views VALUES (?,?,?)", (token, json.dumps(
+                {"owner": owner, "identifier": identifier, "links": links}, ensure_ascii=False), time.time() + 1800))
+        return token
+
+    def link_view(self, token, owner):
+        with self.connect() as db:
+            row = db.execute("SELECT payload FROM publication_link_views WHERE token=? AND expires>?",
+                             (token, time.time())).fetchone()
+            if row is None or json.loads(row[0])["owner"] != owner:
+                raise ValueError("Список ссылок устарел или принадлежит другому администратору. Откройте его заново.")
+            return json.loads(row[0])
+
     def step(self, identifier, channel, index):
         with self.connect() as db:
             row = db.execute("SELECT * FROM steps WHERE product_id=? AND channel_id=? AND step=?",
@@ -164,9 +190,12 @@ class PublicationStore:
 
     def set_step(self, identifier, channel, index, state, messages=()):
         with self.connect() as db:
-            db.execute("INSERT INTO steps VALUES (?,?,?,?,?) ON CONFLICT(product_id,channel_id,step) "
-                       "DO UPDATE SET state=excluded.state, messages=excluded.messages",
-                       (identifier, channel, index, state, json.dumps(list(messages))))
+            db.execute("INSERT INTO steps(product_id,channel_id,step,state,messages,sent_at) "
+                       "VALUES (?,?,?,?,?,?) ON CONFLICT(product_id,channel_id,step) "
+                       "DO UPDATE SET state=excluded.state, messages=excluded.messages, "
+                       "sent_at=CASE WHEN excluded.state='sending' THEN excluded.sent_at ELSE steps.sent_at END",
+                       (identifier, channel, index, state, json.dumps(list(messages)),
+                        time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) if state == "sending" else None))
 
     def notice(self, key, text, recipients=()):
         with self.connect() as db:

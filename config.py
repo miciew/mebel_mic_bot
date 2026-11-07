@@ -80,6 +80,7 @@ GOOGLE_SERVICE_ACCOUNT_FILE = os.getenv(
 PUBLICATION_DATA_SHEET = os.getenv("PUBLICATION_DATA_SHEET", "Данные")
 PRODUCT_DRAFTS_DB_PATH = Path(os.getenv("PRODUCT_DRAFTS_DB_PATH", str(PROJECT_DIR / "data/product_drafts.db")))
 FAVORITES_DB_PATH = Path(os.getenv("FAVORITES_DB_PATH", str(PROJECT_DIR / "data/favorites.db")))
+TELEGRAM_MEDIA_CACHE_PATH = Path(os.getenv("TELEGRAM_MEDIA_CACHE_PATH", str(PROJECT_DIR / "data/telegram_media_cache.db")))
 CRM_SPREADSHEET_ID = os.getenv("CRM_SPREADSHEET_ID", DOC_SHEETS_ID).strip()
 CRM_OPERATIONS_DB_PATH = Path(os.getenv("CRM_OPERATIONS_DB_PATH", str(PROJECT_DIR / "data/crm_operations.db")))
 CRM_DRAFTS_DB_PATH = Path(os.getenv("CRM_DRAFTS_DB_PATH", str(PROJECT_DIR / "data/order_drafts.db")))

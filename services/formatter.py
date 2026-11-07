@@ -210,7 +210,7 @@ def format_search_summary(query, count):
         lines.append("• ID: " + ", ".join(query["ids"]))
     for field, label in (
         ("name", "Модель"),
-        ("factory", "Фабрика"),
+        ("factory", "Фабрика / производитель"),
         ("category", "Категория"),
         ("sub_category", "Тип"),
         ("color", "Цвет"),
@@ -228,6 +228,9 @@ def format_search_summary(query, count):
         lines.append("• Тип: не угловой")
     if query.get("availability") in ("Да", "Нет"):
         lines.append("• Наличие: " + ("в наличии" if query["availability"] == "Да" else "нет в наличии"))
+    from services.search_sorting import SORT_OPTIONS
+    if query.get("sort") in SORT_OPTIONS:
+        lines.append("• Сортировка: " + SORT_OPTIONS[query["sort"]].lower())
 
     def number(value):
         try:

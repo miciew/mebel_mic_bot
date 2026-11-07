@@ -5,26 +5,32 @@ import sqlite3
 from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, Message
 
-from config import is_admin
+from config import is_admin, ITEM_MENU_SEARCH, ITEM_MENU_PHOTO_SEARCH
 from keyboards.admin_menu import ADMIN_TITLE, DELIVERY, EXIT_ADMIN, SECTIONS, admin_menu
-from keyboards.main_menu import ADMIN, CHECK_CATALOG, DIAGNOSTICS, REFINE_SEARCH, LEGACY_REFINE_SEARCH
+from keyboards.main_menu import ADMIN, CHECK_CATALOG, DIAGNOSTICS, REFINE_SEARCH, LEGACY_REFINE_SEARCH, REFINE_SEARCH_ALIASES
 from services.admin_access import allowed
 from services.crm.drafts import DraftError, WorkflowBusy
 from services.conversation import clear_session
+from services.search_return import capture_search
+from keyboards.dynamic import RESTART_SEARCH
+from .admin_search import search_presentation
 from . import admin_mode
 
 logger = logging.getLogger(__name__)
 ENTRY_COMMANDS = {"/add_product": "add_product", "/edit_product": "edit_product",
                   "/add_media": "add_media", "/main_photo": "main_photo"}
 ADMIN_COMMANDS = frozenset((*ENTRY_COMMANDS, "/admin", "/exit_admin", "/check_catalog", "/diagnostics", "/status",
-                            "/publish", "/publish_id", "/publish_preview", "/publish_resolve", "/republish",
+                            "/publish", "/publish_id", "/publish_preview", "/publish_resolve", "/republish", "/publication_links",
                             "/clear_cache", "/reindex_photos", "/photo_index_status"))
-ADMIN_PREFIXES = ("am:", "ap:", "adm:", "add:", "edt:", "med:", "chk:", "diag:", "repub:", "cu:", "cd:", "oc:", "od:")
-CONTINUATIONS = {"add:": "add_product", "edt:": "edit_product", "med:": "add_media"}
+ADMIN_PREFIXES = ("am:", "ap:", "adm:", "add:", "edt:", "med:", "gal:", "chk:", "diag:", "repub:", "pl:", "cu:", "cd:", "oc:", "od:", "sr:")
+CONTINUATIONS = {"add:": "add_product", "edt:": "edit_product", "med:": "add_media", "gal:": "gallery"}
 RESERVED_CLIENT = frozenset(("🔎 Поиск мебели", "🔎 Подобрать мебель", "📚 Каталог", "⭐ Избранное",
     "💳 Условия рассрочки", "📱 Менеджер", "📷 Поиск по фото", "🔄 Новый поиск", REFINE_SEARCH, LEGACY_REFINE_SEARCH,
     "🔎 Поиск по названию", "🔢 Поиск по ID", "📋 Показать варианты", "🔔 Уведомления избранного",
-    "🔗 Поделиться подборкой", "📁 Мои подборки", "Очистить избранное"))
+    "🔗 Поделиться подборкой", "📁 Мои подборки", "Очистить избранное", *REFINE_SEARCH_ALIASES))
+SEARCH_ENTRIES = frozenset((ITEM_MENU_SEARCH, "🔎 Подобрать мебель", ITEM_MENU_PHOTO_SEARCH,
+                            "🔎 Поиск по названию", "🔢 Поиск по ID", "🔄 Новый поиск", RESTART_SEARCH))
+SEARCH_INPUTS = SEARCH_ENTRIES | {*REFINE_SEARCH_ALIASES, "📋 Показать варианты"}
 
 
 def command(message):
@@ -39,7 +45,7 @@ def entry(event):
     if data.startswith("adm:"):
         action = data.split(":")[1]
         return {"edit": "edit_product", "price": "edit_product", "wholesale": "edit_product",
-                "media": "add_media", "main": "main_photo"}.get(action)
+                "media": "add_media", "main": "main_photo", "gallery": "gallery"}.get(action)
     if data.startswith("chk:"):
         parts = data.split(":")
         if len(parts) > 2:
@@ -72,6 +78,25 @@ class AdminWorkflowMiddleware(BaseMiddleware):
             await event.answer(text[:180], show_alert=True)
         else:
             await event.answer(text, parse_mode=None)
+
+    async def search(self, handler, event, data, owner, message):
+        def prepare():
+            selected = self.service.store.input(owner, message.chat.id)
+            if not selected or selected["action"] != "product_search":
+                self.service.store.view(owner, message.chat.id, "product_search", input_mode=True)
+                clear_session(owner)
+
+        if data.get("voice_expected"):
+            # Голос мог ждать owner-lock. Сначала VoiceDispatchGuard повторно
+            # проверит контекст; устаревшая команда не должна менять даже ввод.
+            data = dict(data, prepare_admin_search=prepare)
+        else:
+            prepare()
+        scope = search_presentation.set((owner, message.chat.id))
+        try:
+            return await handler(event, data)
+        finally:
+            search_presentation.reset(scope)
 
     async def __call__(self, handler, event, data):
         if not isinstance(event, (Message, CallbackQuery)):
@@ -116,6 +141,9 @@ class AdminWorkflowMiddleware(BaseMiddleware):
         text = event.text if isinstance(event, Message) else ""
         cmd = command(event) if isinstance(event, Message) else ""
         callback_data = (event.data or "") if isinstance(event, CallbackQuery) else ""
+        if not active and callback_data.startswith("adm:") and entry(event):
+            data["search_return_context"] = capture_search(owner, callback_data.split(":", 2)[-1],
+                message_id=message.message_id, mode="admin" if in_admin else "client")
         # Старое подтверждение выхода не должно снова вводить пользователя в админку.
         if callback_data.startswith("ap:"):
             return await handler(event, data)
@@ -128,6 +156,9 @@ class AdminWorkflowMiddleware(BaseMiddleware):
                 await message.answer(ADMIN_TITLE, reply_markup=admin_menu)
         management = (text in (ADMIN, EXIT_ADMIN, "🏠 Главное меню") or cmd in ("/admin", "/exit_admin", "/start")
                       or callback_data in ("am:home", "am:exit"))
+        if callback_data == "product:menu":
+            await event.answer()
+            return await admin_mode.home(message, owner, self.service)
         if management:
             return await handler(event, data)
         if (data.get("voice_expected") and data.get("voice_customer_command") is not None
@@ -149,12 +180,29 @@ class AdminWorkflowMiddleware(BaseMiddleware):
             return await admin_mode.pending(message, owner, self.service)
         if requested and not active:
             self.service.store.clear_input(owner, message.chat.id)
+        selected_input = self.service.store.input(owner, message.chat.id)
+        searching = bool(selected_input and selected_input["action"] == "product_search")
+        search_entry = text in SEARCH_ENTRIES or callback_data == "product:new_search" or data.get("voice_new_search")
+        search_callback = callback_data.startswith(("product:", "results:", "pl:", "rf:", "nx:")) or callback_data == "ignore"
+        if active and (search_entry or search_callback or callback_data.startswith("sr:")):
+            if isinstance(event, CallbackQuery):
+                await event.answer("У вас уже есть незавершённая операция")
+            return await admin_mode.pending(message, owner, self.service)
+        search_input = (isinstance(event, Message) and not administrative and not cmd and text not in SECTIONS
+                        and text not in RESERVED_CLIENT - SEARCH_INPUTS)
+        if not active and (search_entry or searching and (search_callback or search_input)):
+            return await self.search(handler, event, data, owner, message)
+        # При открытии другого административного раздела старый поиск больше
+        # не перехватывает ввод клиента/заказа или сообщения из главного меню.
+        if searching and (administrative or text in SECTIONS):
+            self.service.store.clear_input(owner, message.chat.id)
+            clear_session(owner)
         readonly = (text in (CHECK_CATALOG, DIAGNOSTICS) or cmd in ("/check_catalog", "/diagnostics", "/status")
                     or callback_data.startswith(("chk:", "diag:")))
         if readonly:
             return await handler(event, data)
         if isinstance(event, CallbackQuery):
-            if active and callback_data.startswith("repub:"):
+            if active and callback_data.startswith(("repub:", "pl:")):
                 await event.answer("Сначала завершите текущую операцию")
                 return await admin_mode.pending(message, owner, self.service)
             continuation = next((kind for prefix, kind in CONTINUATIONS.items() if callback_data.startswith(prefix)), None)

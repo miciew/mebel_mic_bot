@@ -3,12 +3,13 @@ from aiogram import F, Router
 from aiogram.filters import Command, Filter
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from keyboards.admin_menu import ADMIN_TITLE, EXIT_ADMIN, SECTIONS, admin_menu
+from keyboards.admin_menu import ADMIN_TITLE, EXIT_ADMIN, SECTIONS, UNAVAILABLE, admin_menu
 from keyboards.main_menu import ADMIN, main_menu_for
 from services.admin_access import allowed
 from services.admin_workflows import LABELS
 from services.crm.drafts import DraftError
 from services.conversation import clear_session
+from handlers.search_return import return_keyboard
 
 router = Router(name="admin_mode")
 
@@ -65,7 +66,7 @@ async def resume(message, owner, service, workflow, customer_workflow=None, orde
     if workflow.legacy:
         from handlers import add_product, add_media, edit_product
         show = {"add_product": add_product.show, "edit_product": edit_product.show,
-                "add_media": add_media.show, "main_photo": add_media.show}[workflow.kind]
+                "add_media": add_media.show, "main_photo": add_media.show, "gallery": add_media.show}[workflow.kind]
         await message.answer("Продолжаем операцию: " + LABELS[workflow.kind], reply_markup=admin_menu)
         await show(message, workflow.draft)
     elif workflow.kind in ("create_customer", "edit_customer") and customer_workflow:
@@ -122,7 +123,8 @@ async def exit_admin(message: Message, admin_workflows=None):
 
 @router.message(F.text.in_(SECTIONS), InAdmin())
 async def section(message: Message):
-    await message.answer(f"Раздел «{message.text}» пока недоступен. Выберите другое действие в админке.",
+    label = next((key for key, value in UNAVAILABLE.items() if value == message.text), message.text)
+    await message.answer(f"Раздел «{label}» пока недоступен. Выберите другое действие в админке.",
                          reply_markup=admin_menu)
 
 
@@ -172,7 +174,7 @@ async def confirmation(callback: CallbackQuery, admin_workflows=None, customer_w
         await message.answer("Не удалось завершить отмену. Операция сохранена; повторите позже.")
         return
     admin_workflows.store.consume_prompt(owner, message.chat.id, token)
-    await message.answer(result, parse_mode=None)
+    await message.answer(result, parse_mode=None, reply_markup=return_keyboard(workflow.draft))
     if prompt["purpose"] == "exit" and not admin_workflows.active(owner, message.chat.id):
         await leave(message, owner, admin_workflows)
     else:

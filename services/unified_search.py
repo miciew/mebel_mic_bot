@@ -4,15 +4,17 @@ import re
 
 import pandas as pd
 
-from services.dictionaries import CATEGORY_ALIASES, SUBCATEGORY_ALIASES, COLOR_ALIASES, MATERIAL_ALIASES, MECHANISM_ALIASES
+from services.dictionaries import CATEGORY_ALIASES, SUBCATEGORY_ALIASES, COLOR_ALIASES, MATERIAL_ALIASES, MECHANISM_ALIASES, SEARCH_FIELD_ALIASES
 from services.dimensions import parse_dimension_constraints
 from services.id_search import search_by_ids
-from services.name_search import normalize_name, search_by_name, _factory_names, _aliases
+from services.name_search import normalize_name, search_by_name, factory_aliases, factory_mentions, factory_conditions, _aliases, _mentions
+from services.search_fields import extract_search_fields, mask_search_fields
 from services.query_parser import parse_query
 from services.search import filter_products, sort_products
 from services.card_settings import get_search_limit
-from services.colors import ANY_COLOR
+from services.colors import ANY_COLOR, normalize_color_filter
 from services.mechanisms import normalize_mechanism, WITH_MECHANISM
+from services.search_sorting import sort_search_products, SORT_OPTIONS
 
 
 @dataclass
@@ -20,6 +22,7 @@ class SearchRequest:
     params: dict = field(default_factory=dict)
     issues: list = field(default_factory=list)
     ambiguous_name: bool = False
+    error: str | None = None
 
 
 @dataclass
@@ -96,7 +99,7 @@ def _identifiers(catalog, text):
 def _model_remainder(text, params, factories, attributes=()):
     """Кандидат в название после удаления явно указанных характеристик."""
     _, remainder, _ = parse_dimension_constraints(text, infer_sides=True)
-    remainder = re.sub(r"(?:от|до|не дороже|не дешевле)\s*\d[\d\s.,]*(?:тыс\.?|[кk]|руб\w*|₽)?", " ", remainder, flags=re.I)
+    remainder = re.sub(r"(?:от|до|не дороже|не дешевле)\s*\d[\d\s.,]*(?:тысяч(?:а|и)?|тыс\.?|млн\.?|[кk]|руб\w*|₽)?", " ", remainder, flags=re.I)
     remainder = normalize_name(remainder)
     remainder = re.sub(r"\b(?:(?:с|без)\s+(?:подъемн\w*\s+)?механизм\w*|механизм(?:а|ом|ы)?)\b", " ", remainder)
     aliases = set(CATEGORY_ALIASES) | set(COLOR_ALIASES) | set(MATERIAL_ALIASES) | set(MECHANISM_ALIASES)
@@ -104,6 +107,9 @@ def _model_remainder(text, params, factories, attributes=()):
     aliases.update(value for group in SUBCATEGORY_ALIASES.values() for value in group.values())
     aliases.update(attributes)
     aliases.update(factories)
+    aliases.update(SEARCH_FIELD_ALIASES)
+    factory = params.get("factory")
+    aliases.update([factory] if isinstance(factory, str) else factory or [])
     aliases.update(str(params[key]) for key in ("category", "sub_category", "color", "material", "style", "room", "mechanism") if params.get(key))
     for alias in sorted(aliases, key=len, reverse=True):
         remainder = re.sub(rf"(?<!\w){re.escape(normalize_name(alias))}(?!\w)", " ", remainder)
@@ -111,30 +117,109 @@ def _model_remainder(text, params, factories, attributes=()):
     return " ".join(remainder.split())
 
 
+def _subcategory_context(text, subcategories, category=None, explicit=None):
+    """Форма обязательна; категорию выводим только из однозначного соответствия."""
+    mentions = ([subcategories.get(explicit, set())] if explicit is not None else
+                [choices for _, _, choices in _mentions(normalize_name(text), subcategories)])
+    if not mentions or any(not choices for choices in mentions):
+        return {}
+    choices = set.intersection(*map(set, mentions))
+    if category:
+        compatible = {pair for pair in choices if pair[0] == normalize_name(category)}
+        # Несовместимую явно заданную форму не теряем и категорию не заменяем.
+        choices = compatible or choices
+    result = {}
+    forms = {form for _, form in choices}
+    if len(forms) == 1:
+        result["sub_category"] = forms.pop()
+    categories = {category for category, _ in choices}
+    if not category and len(categories) == 1:
+        result["category"] = categories.pop()
+    return result
+
+
 def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=False):
     catalog = visible_catalog(catalog)
     ids = _identifiers(catalog, text)
     if ids:
         return SearchRequest({"ids": ids})
-    normalized = normalize_name(text)
-    names = sorted((name for name in _model_names(catalog) if _contains(normalized, name)),
-                   key=lambda name: (-len(name.split()), -len(name)))
-    name = names[0] if names else None
-    factories = {factory for product in catalog.to_dict("records") for factory in _factory_names(product)}
+    original_text = text
+    factories = factory_aliases(catalog)
     categories, subcategories = _aliases(catalog)
+    model_names = _model_names(catalog)
+    trailing = model_names | set(categories) | set(subcategories) | set(COLOR_ALIASES) | set(MATERIAL_ALIASES) | {"до", "от"}
+    fields = extract_search_fields(text, origin_aliases=factories, trailing_aliases=trailing)
+    for item in fields:
+        if not normalize_name(item.value):
+            return SearchRequest(error=f"Укажите значение поля «{item.label}».")
+    text = mask_search_fields(text, fields)
+    normalized = normalize_name(text)
+    explicit_name = next((normalize_name(item.value) for item in reversed(fields) if item.key == "name"), None)
+    names = sorted((name for name in model_names if _contains(normalized, name)),
+                   key=lambda name: (-len(name.split()), -len(name)))
+    name = explicit_name or (names[0] if names else None)
     attributes = set(categories) | set(subcategories)
     if not name:
         short_name = _model_remainder(text, {}, factories, attributes)
         if short_name and search_by_name(catalog, short_name):
             name = short_name
-    ambiguous = bool(name and name in CATEGORY_ALIASES)
+    ambiguous = bool(name and name in CATEGORY_ALIASES and not explicit_name)
     # Название модели исключается из текста характеристик, чтобы «Белая» или «Прима 2»
     # не превратились в цвет или размер. Исходный текст сохраняется у обработчика.
     attribute_text = text
     if name and not ambiguous:
         pattern = r"[\W_]+".join(re.escape(word).replace("е", "[её]") for word in name.split())
         attribute_text = re.sub(rf"(?<!\w){pattern}(?!\w)", lambda match: " " * len(match.group()), text, count=1, flags=re.I)
-    params = parse_query(attribute_text, allow_llm=allow_llm and not name)
+    free_attributes = attribute_text
+    # Позиции ошибочных размеров относятся к исходному сообщению. Ничего не
+    # переносим в конец строки и не меняем её длину при очистке обозначений.
+    attribute_text = mask_search_fields(original_text, [item for item in fields if item.key in ("name", "factory")])
+    if name and not ambiguous and not explicit_name:
+        attribute_text = re.sub(rf"(?<!\w){pattern}(?!\w)", lambda match: " " * len(match.group()),
+                                attribute_text, count=1, flags=re.I)
+    characters = list(attribute_text)
+    for item in fields:
+        if item.key not in ("name", "factory"):
+            for index in range(item.start, item.value_start):
+                if characters[index] in ":=":
+                    characters[index] = " "
+    attribute_text = "".join(characters)
+    local_subcategory = _subcategory_context(free_attributes, subcategories)
+    # Известная форма уже разобрана локально. LLM не должна угадывать для неё
+    # категорию, особенно когда «угловой» относится к нескольким категориям.
+    params = parse_query(attribute_text, allow_llm=allow_llm and not name and not fields and not local_subcategory)
+    for item in fields:
+        if item.key == "category":
+            value = normalize_name(item.value)
+            params["category"] = CATEGORY_ALIASES.get(value, value)
+    for item in fields:
+        value = normalize_name(item.value)
+        if item.key == "sub_category":
+            params[item.key] = SUBCATEGORY_ALIASES.get(params.get("category"), {}).get(value, value)
+        elif item.key == "color":
+            params[item.key] = normalize_color_filter(item.value) or value
+        elif item.key == "material":
+            params[item.key] = MATERIAL_ALIASES.get(value, value)
+        elif item.key == "mechanism":
+            params[item.key] = normalize_mechanism(item.value, params.get("category")) or value
+        elif item.key in ("style", "room"):
+            params[item.key] = value
+        elif item.key == "budget":
+            budget = item.value
+            if not re.match(r"^(?:от|до|не |минимум|максимум)", budget, re.I):
+                budget = "до " + budget
+            prices = parse_query(budget, allow_llm=False)
+            if not any(prices.get(key) is not None for key in ("min_price", "max_price")):
+                return SearchRequest(error=f"Укажите сумму или диапазон для поля «{item.label}».")
+            for key in ("min_price", "max_price"):
+                params[key] = prices.get(key)
+        elif item.key.endswith("_cm") and not any(params.get(prefix + item.key) for prefix in ("", "min_", "max_")):
+            if not params.get("dimension_issues"):
+                return SearchRequest(error=f"Укажите размер для поля «{item.label}».")
+        elif item.key == "dimensions" and not any(params.get(prefix + field)
+                for field in ("length_cm", "width_cm", "height_cm", "depth_cm") for prefix in ("", "min_", "max_")):
+            if not params.get("dimension_issues"):
+                return SearchRequest(error=f"Укажите размер для поля «{item.label}».")
     if params.get("mechanism") in (None, WITH_MECHANISM) and "Механизм" in catalog:
         for value in sorted(catalog["Механизм"].dropna().astype(str).unique(), key=len, reverse=True):
             if _contains(normalize_name(attribute_text), normalize_name(value)):
@@ -143,24 +228,22 @@ def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=Fa
     issues = params.pop("dimension_issues", [])
     params = {key: value for key, value in params.items()
               if value not in (None, "", [], {}) and (value != 0 or key in ("min_price", "max_price"))}
+    explicit_subcategory = next((normalize_name(item.value) for item in reversed(fields)
+                                 if item.key == "sub_category"), None)
+    context = _subcategory_context(free_attributes, subcategories, params.get("category"), explicit_subcategory)
+    if context:
+        params.update(context)
+        # Явная форма заменяет вывод формы по количеству сторон.
+        params.pop("inferred_subcategory", None)
     if name:
         params["name"] = name
-        # «Угол Адмирал» не определяет категорию, но определяет форму.
-        if not params.get("sub_category"):
-            for aliases in SUBCATEGORY_ALIASES.values():
-                value = next((value for alias, value in aliases.items()
-                              if _contains(normalize_name(attribute_text), normalize_name(alias))), None)
-                if value:
-                    params["sub_category"] = value
-                    break
-    factory = next((value for value in sorted(factories, key=len, reverse=True)
-                    if _contains(normalized, value)), None)
-    if not factory:
-        explicit = re.search(r"\b(?:фабрика|фабрики|производитель)\s+[«\"]?([\w-]+)", text, re.I)
-        if explicit:
-            factory = normalize_name(explicit[1])
-    if factory and factory != name:
-        params["factory"] = factory
+    origins = [value for _, _, value in factory_mentions(free_attributes, factories)]
+    for item in fields:
+        if item.key == "factory":
+            origins.extend(factory_conditions(item.value, factories))
+    origins = list(dict.fromkeys(origins))
+    if origins:
+        params["factory"] = origins[0] if len(origins) == 1 else origins
     # Не теряем явно указанную, но отсутствующую в каталоге модель.
     if not name and not issues and (params.get("category") or allow_unknown_name and not params):
         remainder = _model_remainder(text, params, factories, attributes)
@@ -178,8 +261,6 @@ def candidate_catalog(catalog, params):
     if params.get("name"):
         products = search_by_name(catalog, params["name"])
         catalog = pd.DataFrame(products, columns=catalog.columns)
-    if params.get("factory"):
-        catalog = catalog.loc[catalog.apply(lambda product: params["factory"] in _factory_names(product), axis=1)]
     # Отсутствующая колонка не означает, что обязательное условие выполнено.
     columns = {"category": ("Категория",), "sub_category": ("Подкатегория", "search_subcategory"),
                "color": ("Цвет", "search_color"), "material": ("Материал", "search_material"),
@@ -190,9 +271,6 @@ def candidate_catalog(catalog, params):
             continue
         if params.get(key) and not any(column in catalog.columns for column in alternatives):
             return catalog.iloc[:0]
-    for key, column in (("style", "Стиль"), ("room", "Комната")):
-        if params.get(key):
-            catalog = catalog.loc[catalog[column].astype(str).map(normalize_name) == normalize_name(params[key])]
     return filter_products(catalog, params)
 
 
@@ -204,9 +282,9 @@ def execute_search(catalog, params):
     candidates = candidate_catalog(catalog, params)
     if candidates.empty and params.get("name") and not search_by_name(visible_catalog(catalog), params["name"]):
         result.missing_model = params["name"]
-    if not params.get("name") and not params.get("ids"):
+    if not params.get("name") and not params.get("ids") and params.get("sort") not in SORT_OPTIONS:
         candidates = sort_products(candidates)
-    result.products = candidates.to_dict("records")
+    result.products = sort_search_products(candidates.to_dict("records"), params.get("sort"))
     if not params.get("name") and not params.get("ids"):
         result.products = result.products[:get_search_limit()]
     return result

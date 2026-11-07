@@ -19,6 +19,7 @@ def create_session(user_id):
             "awaiting_no_results_action": False,
             "question_history": [],
             "search_results": [],
+            "search_view": "cards",
             "product_message_ids": set(),
             "search_index": 0,
             "search_text": "",
@@ -191,6 +192,7 @@ def set_search_results(user_id, products):
     session = create_session(user_id)
 
     session["search_results"] = products
+    session.pop("results_list_message_id", None)
     session["product_message_ids"] = set()
     session["search_index"] = 0
 

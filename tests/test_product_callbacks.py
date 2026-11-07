@@ -2,11 +2,12 @@
 from contextlib import ExitStack
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 import pandas as pd
 
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.methods import AnswerCallbackQuery
+from aiogram.types import Message
 
 from handlers import dialog
 from services import conversation
@@ -30,8 +31,8 @@ def bad_request(message=EXPIRED):
 def callback(data="product:next:0", message_id=10):
     return SimpleNamespace(
         from_user=SimpleNamespace(id=1), data=data, answer=AsyncMock(),
-        message=SimpleNamespace(message_id=message_id, chat=SimpleNamespace(id=1, type="private"),
-                                answer=AsyncMock(return_value=SimpleNamespace(message_id=20))),
+        message=Mock(spec=Message, message_id=message_id, chat=SimpleNamespace(id=1, type="private"),
+                     answer=AsyncMock(return_value=SimpleNamespace(message_id=20))),
     )
 
 

@@ -4,17 +4,21 @@ import io
 import json
 import re
 import tempfile
+import sqlite3
+from datetime import datetime, timezone
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
+from aiogram.types import Message
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import SendPhoto
 from PIL import Image
 
 from config import ADMIN_ID
-from handlers.publications import publish, publish_by_id, republish, republish_callback
+from handlers.publications import (publish, publish_by_id, republish, republish_callback,
+                                   publication_links_callback, show_publication_links, publication_keyboard)
 from services.channel_publisher import ChannelPublisher
 from services.publication_media import format_channel_product, publication_plan, split_text, validate_image, photo_urls, price
 from services.publication_sheets import (STATUS, PUBLICATION_LINK, PublicationSheets, channel_reference, destinations,
@@ -48,7 +52,7 @@ class FakeSheets:
             raise RuntimeError("Google Sheets временно недоступен")
         for p in self.products:
             if product_id(p) == identifier:
-                p[PUBLICATION_LINK] = "\n".join(dict.fromkeys(links))
+                p[PUBLICATION_LINK] = "\n".join(dict.fromkeys([*p[PUBLICATION_LINK].splitlines(), *links]))
                 if normalized(p[STATUS]) not in ("опубликовать", "опубликовано"):
                     return False
                 p[STATUS] = "Опубликовано"
@@ -129,6 +133,40 @@ class FormattingAndRoutingTests(unittest.TestCase):
 
 
 class PublicationSheetsLinkTests(unittest.TestCase):
+    def test_legacy_store_migration_preserves_message_ids(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "legacy.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE steps (product_id TEXT, channel_id INTEGER, step INTEGER, "
+                           "state TEXT, messages TEXT, PRIMARY KEY(product_id,channel_id,step))")
+                db.execute("INSERT INTO steps VALUES ('125',-100123,0,'sent','[10,11]')")
+            db.close()
+            store = PublicationStore(path)
+            self.assertEqual(store.step("125", -100123, 0)["messages"], [10, 11])
+            self.assertIsNone(store.step("125", -100123, 0)["sent_at"])
+            store.set_step("125", -100123, 1, "sending")
+            sent_at = store.step("125", -100123, 1)["sent_at"]
+            store.set_step("125", -100123, 1, "sent", [20])
+            self.assertEqual(store.step("125", -100123, 1)["sent_at"], sent_at)
+            self.assertIsNotNone(sent_at)
+
+    def test_remove_one_link_preserves_newly_appended_links_and_other_cells(self):
+        old = "https://t.me/c/123/2"
+        self.sheets.mark_published("125", self.links)
+        before = copy.deepcopy(self.values)
+        self.sheets.remove_publication_link("125", old)
+        expected = copy.deepcopy(before)
+        expected[2][1] = "\n".join(self.links)
+        self.assertEqual(self.values, expected)
+        self.assertEqual(self.sheets._request.call_args.kwargs["json"]["data"], [
+            {"range": "'Товары'!B3", "values": [["\n".join(self.links)]]}])
+        self.sheets._request.reset_mock()
+        self.sheets.remove_publication_link("125", old)
+        self.sheets._request.assert_not_called()
+        self.sheets.remove_publication_link("125", self.links[0])
+        self.sheets.remove_publication_link("125", self.links[1])
+        self.assertEqual(self.values[2][1], "")
+
     def setUp(self):
         self.values = [["Название", PUBLICATION_LINK, STATUS, "ID", "Цена", "Комментарий"],
                        ["Другой", "https://t.me/c/123/1", "опубликовать", "other", "100", "Сохранить"],
@@ -157,7 +195,7 @@ class PublicationSheetsLinkTests(unittest.TestCase):
         before = copy.deepcopy(self.values)
         self.assertTrue(self.sheets.mark_published("125", self.links))
         expected = copy.deepcopy(before)
-        expected[1][1:3] = ["\n".join(self.links), "Опубликовано"]
+        expected[1][1:3] = ["\n".join([before[1][1], *self.links]), "Опубликовано"]
         self.assertEqual(self.values, expected)
         self.assertEqual(self.sheets._request.call_count, 1)
 
@@ -176,13 +214,13 @@ class PublicationSheetsLinkTests(unittest.TestCase):
     def test_republish_updates_link_even_when_status_is_already_published(self):
         self.values[2][2] = "Опубликовано"
         self.assertTrue(self.sheets.mark_published("125", self.links))
-        self.assertEqual(self.values[2][1], "\n".join(self.links))
+        self.assertEqual(self.values[2][1], "\n".join(["https://t.me/c/123/2", *self.links]))
         self.assertEqual(len(self.sheets._request.call_args.kwargs["json"]["data"]), 1)
 
     def test_manual_cancellation_is_preserved_but_sent_links_are_recorded(self):
         self.values[2][2] = "не публиковать"
         self.assertFalse(self.sheets.mark_published("125", self.links))
-        self.assertEqual(self.values[2][1:3], ["\n".join(self.links), "не публиковать"])
+        self.assertEqual(self.values[2][1:3], ["\n".join(["https://t.me/c/123/2", *self.links]), "не публиковать"])
 
     def test_missing_column_duplicate_or_missing_id_never_writes(self):
         original = copy.deepcopy(self.values)
@@ -209,6 +247,153 @@ class PublicationSheetsLinkTests(unittest.TestCase):
 
 
 class PublisherTests(unittest.IsolatedAsyncioTestCase):
+    async def test_exactly_48_hours_is_not_deleted(self):
+        await self.publisher.publish_id(self.bot, "125")
+        with self.store.connect() as db:
+            db.execute("UPDATE steps SET sent_at='2026-11-04 12:00:00'")
+        token, _ = await self.prepare_repeat("all")
+        self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
+        with patch("services.channel_publisher.datetime") as clock:
+            clock.fromisoformat.side_effect = datetime.fromisoformat
+            clock.now.return_value = datetime(2026, 11, 6, 12, tzinfo=timezone.utc)
+            await self.publisher.confirm_republish(self.bot, token, "all")
+        self.bot.delete_message.assert_not_awaited()
+
+    async def test_changed_channel_route_deletes_previous_channel_post_after_success(self):
+        await self.publisher.publish_id(self.bot, "125")
+        self.sheets.routes = [({"спальня"}, "@channel_two")]
+        self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
+        token, _ = await self.prepare_repeat("all")
+        await self.publisher.confirm_republish(self.bot, token, "all")
+        self.bot.delete_message.assert_awaited_once_with(-100123, 10)
+        self.assertIn("https://t.me/c/456/777", self.sheets.products[0][PUBLICATION_LINK])
+
+    async def test_delete_without_permission_reports_manual_removal_and_keeps_new_post(self):
+        await self.publisher.publish_id(self.bot, "125")
+        token, _ = await self.prepare_repeat("all")
+        self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
+        self.bot.delete_message.side_effect = TelegramBadRequest(
+            method=SendPhoto(chat_id=1, photo="x"), message="Bad Request: message can't be deleted")
+        await self.publisher.confirm_republish(self.bot, token, "all")
+        self.assertTrue(self.store.job("125")["complete"])
+        self.assertEqual(self.store.job("125")["payload"]["cleanup"][0]["state"], "manual")
+
+    async def test_republish_deletes_all_old_album_and_text_only_after_new_links_saved(self):
+        self.sheets.products[0].update(Фото="https://example.test/a.jpg\nhttps://example.test/b.jpg",
+                                       Описание="x" * 5000)
+        await self.publisher.publish_id(self.bot, "125")
+        self.sheets.products[0].update(Фото="https://example.test/new.jpg", Описание="Новое")
+        self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
+        token, _ = await self.prepare_repeat("all")
+
+        async def delete(channel, message):
+            self.assertIn("/777", self.sheets.products[0][PUBLICATION_LINK])
+            self.assertTrue(self.publisher._all_sent("125", self.store.job("125")["payload"]))
+            return True
+
+        self.bot.delete_message.side_effect = delete
+        await self.publisher.confirm_republish(self.bot, token, "all")
+        deleted = {call.args for call in self.bot.delete_message.await_args_list}
+        self.assertEqual(deleted, {(-100123, 20), (-100123, 21), (-100123, 99)})
+        self.assertTrue(self.store.job("125")["complete"])
+
+    async def test_older_than_48_hours_is_left_for_manual_removal(self):
+        await self.publisher.publish_id(self.bot, "125")
+        with self.store.connect() as db:
+            db.execute("UPDATE steps SET sent_at=datetime('now','-49 hours')")
+        token, _ = await self.prepare_repeat("all")
+        self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
+        await self.publisher.confirm_republish(self.bot, token, "all")
+        self.bot.delete_message.assert_not_awaited()
+        self.assertTrue(self.store.job("125")["complete"])
+        self.assertTrue(any("ручного удаления" in call.args[1] for call in self.bot.send_message.call_args_list))
+
+    async def test_failed_republication_never_deletes_old_messages(self):
+        await self.publisher.publish_id(self.bot, "125")
+        token, _ = await self.prepare_repeat("all")
+        self.bot.send_photo.side_effect = TelegramBadRequest(method=SendPhoto(chat_id=1, photo="x"), message="bad")
+        await self.publisher.confirm_republish(self.bot, token, "all")
+        self.bot.delete_message.assert_not_awaited()
+
+    async def test_cleanup_timeout_resumes_without_resending_new_post(self):
+        await self.publisher.publish_id(self.bot, "125")
+        token, _ = await self.prepare_repeat("all")
+        self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
+        self.bot.delete_message.side_effect = TimeoutError()
+        await self.publisher.confirm_republish(self.bot, token, "all")
+        self.assertFalse(self.store.job("125")["complete"])
+        self.bot.delete_message.side_effect = None
+        restarted = ChannelPublisher(self.sheets, PublicationStore(self.path), ADMIN_ID, downloader=self.downloader)
+        await restarted.publish_id(self.bot, "125")
+        self.assertTrue(self.store.job("125")["complete"])
+        self.assertEqual(self.bot.send_photo.await_count, 2)
+        self.bot.delete_message.assert_awaited_with(-100123, 10)
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK],
+                         "https://t.me/c/123/10\nhttps://t.me/c/123/777")
+
+    async def test_missing_old_post_is_treated_as_already_deleted(self):
+        await self.publisher.publish_id(self.bot, "125")
+        token, _ = await self.prepare_repeat("all")
+        self.bot.send_photo.return_value = SimpleNamespace(message_id=777)
+        self.bot.delete_message.side_effect = TelegramBadRequest(
+            method=SendPhoto(chat_id=1, photo="x"), message="Bad Request: message to delete not found")
+        await self.publisher.confirm_republish(self.bot, token, "all")
+        self.assertTrue(self.store.job("125")["complete"])
+        self.assertEqual(self.store.job("125")["payload"]["cleanup"][0]["state"], "deleted")
+
+    async def test_link_view_buttons_open_and_remove_the_exact_link_after_reorder(self):
+        first, second, added = [f"https://t.me/c/123/{i}" for i in (10, 20, 30)]
+        product = {"ID": "125", PUBLICATION_LINK: first + "\n" + second}
+        self.sheets.current = Mock(side_effect=lambda identifier: copy.deepcopy(product))
+
+        def remove(identifier, link):
+            product[PUBLICATION_LINK] = "\n".join(x for x in product[PUBLICATION_LINK].splitlines() if x != link)
+
+        self.sheets.remove_publication_link = Mock(side_effect=remove)
+        message = Mock(spec=Message, chat=SimpleNamespace(type="private", id=ADMIN_ID), answer=AsyncMock())
+        await show_publication_links(message, self.publisher, ADMIN_ID, "125")
+        keyboard = message.answer.call_args.kwargs["reply_markup"]
+        self.assertEqual(keyboard.inline_keyboard[0][0].url, first)
+        button = keyboard.inline_keyboard[1][1].callback_data
+        product[PUBLICATION_LINK] = added + "\n" + second + "\n" + first
+        callback = SimpleNamespace(from_user=SimpleNamespace(id=ADMIN_ID), message=message,
+                                   answer=AsyncMock(), data=button)
+        await publication_links_callback(callback, self.publisher)
+        self.sheets.remove_publication_link.assert_called_once_with("125", second)
+        self.assertEqual(product[PUBLICATION_LINK], added + "\n" + first)
+        self.bot.delete_message.assert_not_awaited()
+
+    async def test_link_view_rejects_expired_foreign_and_nonprivate_buttons(self):
+        token = self.store.create_link_view(ADMIN_ID, "125", ["https://t.me/c/123/10"])
+        with self.assertRaises(ValueError):
+            self.store.link_view(token, ADMIN_ID + 1)
+        with self.store.connect() as db:
+            db.execute("UPDATE publication_link_views SET expires=0")
+        self.sheets.remove_publication_link = Mock()
+        for chat in (SimpleNamespace(type="private", id=ADMIN_ID), SimpleNamespace(type="group", id=-10)):
+            callback = SimpleNamespace(from_user=SimpleNamespace(id=ADMIN_ID),
+                message=Mock(spec=Message, chat=chat, answer=AsyncMock()), answer=AsyncMock(),
+                data=f"pl:remove:{token}:0")
+            await publication_links_callback(callback, self.publisher)
+        self.sheets.remove_publication_link.assert_not_called()
+
+    async def test_media_completion_button_prepares_repeat_without_publishing(self):
+        from handlers.add_media import show
+        self.sheets.all_products = Mock(return_value=self.sheets.products)
+        await self.publisher.publish_id(self.bot, "125")
+        message = Mock(spec=Message, chat=SimpleNamespace(type="private", id=ADMIN_ID),
+                       from_user=SimpleNamespace(id=ADMIN_ID), bot=self.bot, answer=AsyncMock())
+        await show(message, {"stage": "complete", "identifier": "125", "media": [{"url": "new"}],
+                             "total": 2, "cache_refreshed": True})
+        markup = message.answer.call_args.kwargs["reply_markup"]
+        data = markup.inline_keyboard[0][0].callback_data
+        event = SimpleNamespace(from_user=message.from_user, message=message, bot=self.bot,
+                                data=data, answer=AsyncMock())
+        await republish_callback(event, self.publisher)
+        self.assertIn("repub:confirm:", message.answer.call_args.kwargs["reply_markup"].inline_keyboard[0][0].callback_data)
+        self.assertEqual(self.bot.send_photo.await_count, 1)
+        self.bot.delete_message.assert_not_awaited()
+
     async def test_publish_id_selects_only_target_and_double_call_does_not_resend(self):
         result = await self.publisher.publish_id(self.bot, "126")
         self.assertIn("Обработано товаров: 1", result)
@@ -274,6 +459,7 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
             send_photo=AsyncMock(return_value=SimpleNamespace(message_id=10)),
             send_media_group=AsyncMock(side_effect=lambda chat_id, media: [SimpleNamespace(message_id=20 + i) for i in range(len(media))]),
             send_message=AsyncMock(return_value=SimpleNamespace(message_id=99)),
+            delete_message=AsyncMock(return_value=True),
         )
 
     async def asyncTearDown(self):
@@ -388,7 +574,7 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
         restarted = ChannelPublisher(self.sheets, PublicationStore(self.path), ADMIN_ID, downloader=self.downloader)
         await restarted.publish_id(self.bot, "125")
         self.assertTrue(self.store.job("125")["complete"])
-        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/777")
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/10\nhttps://t.me/c/123/777")
         self.assertEqual(self.bot.send_photo.await_count, 2)
 
     async def test_admin_failure_only_retries_notification(self):
@@ -467,7 +653,8 @@ class PublisherTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.store.job("125")["complete"])
         self.assertEqual(self.sheets.products[0][STATUS], "Опубликовано")
         self.assertTrue(any("/777" in c.args[1] for c in self.bot.send_message.call_args_list))
-        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK], "https://t.me/c/123/777")
+        self.assertEqual(self.sheets.products[0][PUBLICATION_LINK],
+                         "https://t.me/c/123/10\nhttps://t.me/c/456/10\nhttps://t.me/c/123/777")
 
     async def test_republish_all_channels_and_double_confirmation(self):
         self.sheets.routes.append(({"спальня"}, "@channel_two"))

@@ -11,6 +11,19 @@ from services.query_parser import  extract_dimensions
 from services.mechanisms import ANY_MECHANISM, normalize_mechanism, mechanism_matches
 from services.colors import ANY_COLOR, normalize_colors, normalize_color_filter
 from services.card_settings import get_search_limit
+from services.name_search import factory_matches, normalize_name
+from services.search_sorting import sort_search_products, SORT_OPTIONS
+
+
+def apply_named_filters(frame, params):
+    if params.get("factory"):
+        frame = frame.loc[[factory_matches(product, params["factory"]) for product in frame.to_dict("records")]]
+    for key, column in (("style", "Стиль"), ("room", "Комната")):
+        if params.get(key):
+            if column not in frame.columns:
+                return frame.iloc[:0]
+            frame = frame.loc[frame[column].astype(str).map(normalize_name) == normalize_name(params[key])]
+    return frame
 
 # def get_buttons_from_catalog(df, column, limit=8):
 #     """
@@ -569,7 +582,7 @@ def filter_products(df, params):
 
     print('params (filter_products):', params)
 
-    result = apply_availability_filter(df.copy(), params)
+    result = apply_availability_filter(apply_named_filters(df.copy(), params), params)
     if params.get("mechanism"):
         result = apply_mechanism_filter(result, params)
 
@@ -766,7 +779,7 @@ def filter_for_question(df, params):
     следующего вопроса.
     """
 
-    result = apply_availability_filter(df.copy(), params)
+    result = apply_availability_filter(apply_named_filters(df.copy(), params), params)
     if params.get("mechanism"):
         result = apply_mechanism_filter(result, params)
 
@@ -938,7 +951,11 @@ def search(query, params):
     cache_key = str(
         (
             limit,
+            params.get("sort"),
             params.get("category"),
+            params.get("factory"),
+            params.get("style"),
+            params.get("room"),
             params.get("sub_category"),
             normalize_color_filter(params.get("color")).replace("ё", "е") or None,
             params.get("material"),
@@ -969,11 +986,13 @@ def search(query, params):
 
     filtered = filter_products(catalog, params)
 
-    sorted_df = sort_products(filtered)
+    sorted_df = filtered if params.get("sort") in SORT_OPTIONS else sort_products(filtered)
 
     products = sorted_df.to_dict("records")
 
-    if need_llm(query, params, len(products)):
+    if params.get("sort") in SORT_OPTIONS:
+        products = sort_search_products(products, params["sort"])
+    elif need_llm(query, params, len(products)):
         products = llm_rerank(query, products)
 
     result = products[:limit]

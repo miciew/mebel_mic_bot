@@ -44,6 +44,62 @@ class UnifiedServiceTests(unittest.TestCase):
         self.patch.start()
         self.addCleanup(self.patch.stop)
 
+    def test_unique_subcategory_without_category_keeps_model_and_filters(self):
+        products = kitchens()
+        products.loc[0, "Подкатегория"] = "Островок"
+        products.loc[1, "Подкатегория"] = "Угловой"
+        with patch.object(catalog, "CATALOG_CACHE", products):
+            for text in ("островок Анна", "островки Анна", "остров Анна", "кухня островок Анна",
+                         "подкатегория=островок модель=Анна", "островок Анна белая до 80000"):
+                with self.subTest(text=text), patch("services.query_parser.ask_llm_manager", side_effect=AssertionError("No AI")):
+                    request = parse_search_request(products, text)
+                    self.assertEqual(request.params["category"], "кухня")
+                    self.assertEqual(request.params["sub_category"], "островок")
+                    self.assertEqual(request.params["name"], "анна")
+                    self.assertEqual([p["ID"] for p in execute_search(products, request.params).products], ["MIC00001"])
+            for text in ("островок", "подкатегория островок", "островки до 80000"):
+                with self.subTest(text=text), patch("services.query_parser.ask_llm_manager", side_effect=AssertionError("No AI")):
+                    request = parse_search_request(products, text)
+                    self.assertEqual(request.params["category"], "кухня")
+                    self.assertEqual(request.params["sub_category"], "островок")
+                    self.assertNotIn("name", request.params)
+
+    def test_subcategory_does_not_override_category_or_guess_ambiguous_category(self):
+        products = kitchens()
+        products.loc[0, "Подкатегория"] = "Островок"
+        extra = products.iloc[[0]].assign(ID="S1", Категория="Шкаф")
+        with patch.object(catalog, "CATALOG_CACHE", products):
+            request = parse_search_request(products, "шкаф островок Анна", allow_llm=False)
+            self.assertEqual(request.params["category"], "шкаф")
+            self.assertEqual(request.params["sub_category"], "островок")
+            self.assertEqual(execute_search(products, request.params).products, [])
+            for text, form in (("угловой Анна", "угловой"), ("прямой Анна", "прямой")):
+                request = parse_search_request(products, text, allow_llm=False)
+                self.assertEqual(request.params["sub_category"], form)
+                self.assertNotIn("category", request.params)
+        ambiguous = pd.concat([products, extra], ignore_index=True)
+        with patch.object(catalog, "CATALOG_CACHE", ambiguous):
+            request = parse_search_request(ambiguous, "островок Анна", allow_llm=False)
+            self.assertNotIn("category", request.params)
+            self.assertEqual(request.params["sub_category"], "островок")
+            self.assertEqual({p["ID"] for p in execute_search(ambiguous, request.params).products}, {"S1", "MIC00001"})
+            with patch("services.query_parser.ask_llm_manager", side_effect=AssertionError("No guessing")):
+                request = parse_search_request(ambiguous, "островок до 80000")
+                self.assertNotIn("category", request.params)
+                self.assertEqual(request.params["sub_category"], "островок")
+
+    def test_catalog_subcategory_is_inferred_but_model_words_are_not_subcategories(self):
+        products = kitchens()
+        products.loc[0, "Подкатегория"] = "Полуостров"
+        with patch.object(catalog, "CATALOG_CACHE", products):
+            request = parse_search_request(products, "полуостров Анна", allow_llm=False)
+            self.assertEqual(request.params, {"category": "кухня", "sub_category": "полуостров", "name": "анна"})
+        products.loc[0, "Название"] = "Островок Люкс"
+        products.loc[0, "Подкатегория"] = "Прямой"
+        with patch.object(catalog, "CATALOG_CACHE", products):
+            request = parse_search_request(products, "Островок Люкс", allow_llm=False)
+            self.assertEqual(request.params, {"name": "островок люкс"})
+
     def test_short_names_find_whole_words_in_full_model_names(self):
         products = self.products.copy()
         products["Название"] = ["Ясмин 160/200", "Габриэлла Люкс", "Линда без ПМ", "ARMONIYA (Армония)"]
@@ -280,6 +336,17 @@ class UnifiedJourneys(unittest.IsolatedAsyncioTestCase):
     click = audit.CustomerJourneys.click
     replies = audit.CustomerJourneys.replies
 
+    async def test_island_model_without_category_reaches_only_island_cards(self):
+        products = kitchens()
+        products.loc[0, "Подкатегория"] = "Островок"
+        catalog.CATALOG_CACHE = products
+        await self.send("островок Анна")
+        query = conversation.get_session(1)["query"]
+        self.assertEqual(query["category"], "кухня")
+        self.assertEqual(query["sub_category"], "островок")
+        self.assertEqual(query["name"], "анна")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00001"])
+
     async def test_short_model_from_main_menu_and_category_question_reaches_cards(self):
         products = kitchens()
         products["Название"] = ["Ясмин 160/200", "Габриэлла Люкс", "Линда без ПМ", "Сканди с теснением"]
@@ -493,6 +560,18 @@ class UnifiedPhotoJourneys(unittest.IsolatedAsyncioTestCase):
     send = photos.PhotoJourneys.send
     send_photo = photos.PhotoJourneys.send_photo
     texts = photos.PhotoJourneys.texts
+
+    async def test_island_model_caption_infers_category_and_keeps_photo(self):
+        products = kitchens()
+        products.loc[0, "Подкатегория"] = "Островок"
+        catalog.CATALOG_CACHE = products
+        self.service.search.return_value = products.to_dict("records")
+        await self.send_photo(caption="островок Анна")
+        query = conversation.get_session(1)["query"]
+        self.assertTrue(query["photo"])
+        self.assertEqual(query["category"], "кухня")
+        self.assertEqual(query["sub_category"], "островок")
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(1)], ["MIC00001"])
 
     async def test_photo_without_mode_and_caption_constraints(self):
         catalog.CATALOG_CACHE = kitchens()

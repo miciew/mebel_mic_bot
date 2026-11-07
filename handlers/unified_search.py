@@ -76,6 +76,9 @@ async def present_results(message, result, *, user_id=None):
     text += "\n\nМожно изменить условия или начать новый поиск."
     for part in split_text(text):
         await message.answer(part, parse_mode=None, reply_markup=search_menu)
+    if not result.products and not result.missing_model:
+        from handlers.search_explanation import offer_empty_search
+        await offer_empty_search(message, user_id)
     if result.products:
         await send_product(message, result.products[0], index=0, total=len(result.products), user_id=user_id)
 
@@ -191,6 +194,9 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
             request.params["name"] = name
         if not request.params and session["query"].get("ids") and re.fullmatch(r"[\w,;\s-]+", text):
             request.params["ids"] = [value for value in re.split(r"[\s,;]+", text) if value]
+    if request.error:
+        await message.answer(request.error, reply_markup=search_menu)
+        return
     params = request.params
     if request.ambiguous_name:
         choices = [f"Подобрать: {params['category']}", f"Искать модель: {params['name']}"]

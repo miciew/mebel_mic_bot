@@ -4,6 +4,7 @@ import hashlib
 import logging
 import json
 import uuid
+from datetime import datetime, timezone
 
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.types import BufferedInputFile, InputMediaPhoto, LinkPreviewOptions
@@ -166,7 +167,9 @@ class ChannelPublisher:
                 payload = {"name": product["Название"], "photos": draft["photos"], "channels": channels,
                            "hashes": [hashlib.sha256(p).hexdigest() for p in photos],
                            "plan": publication_plan(draft["text"], len(photos)),
-                           "republish": True, "run_id": uuid.uuid4().hex}
+                           "republish": True, "run_id": uuid.uuid4().hex,
+                           "cleanup": self._previous_messages(
+                               identifier, job, job["payload"]["channels"] if selection == "all" else channels)}
                 self.store.replace_for_republish(identifier, payload, token)
                 try:
                     await self._product(bot, identifier, product, routes, photos=photos)
@@ -301,6 +304,56 @@ class ChannelPublisher:
         return all((self.store.step(identifier, channel["id"], index) or {}).get("state") == "sent"
                    for channel in payload["channels"] for index in range(len(payload["plan"])))
 
+    def _previous_messages(self, identifier, job, channels):
+        result = []
+        for channel in channels:
+            for index in range(len(job["payload"]["plan"])):
+                step = self.store.step(identifier, channel["id"], index)
+                if step and step["state"] == "sent":
+                    result.extend({"channel": channel["id"], "message": message,
+                                   "sent_at": step.get("sent_at") or job["created_at"], "state": "pending"}
+                                  for message in step["messages"])
+        return result
+
+    async def _cleanup_previous(self, bot, identifier, payload):
+        if not payload.get("cleanup"):
+            return
+        current_ids = {(channel["id"], message) for channel in payload["channels"]
+                       for index in range(len(payload["plan"]))
+                       for message in self.store.step(identifier, channel["id"], index)["messages"]}
+        for item in payload["cleanup"]:
+            if item["state"] != "pending":
+                continue
+            try:
+                sent_at = datetime.fromisoformat(item["sent_at"]).replace(tzinfo=timezone.utc)
+                age = (datetime.now(timezone.utc) - sent_at).total_seconds()
+            except (TypeError, ValueError):
+                age = 48 * 3600
+            if (item["channel"], item["message"]) in current_ids or not 0 <= age < 48 * 3600:
+                item["state"] = "manual"
+            else:
+                try:
+                    await bot.delete_message(item["channel"], item["message"])
+                    item["state"] = "deleted"
+                except TelegramBadRequest as error:
+                    item["state"] = "deleted" if "message to delete not found" in error.message.lower() else "manual"
+                except TelegramForbiddenError:
+                    item["state"] = "manual"
+                except Exception as error:
+                    self.store.update_payload(identifier, payload)
+                    raise ValueError("Новая публикация отправлена, но удаление старой не завершено. "
+                                     "Повторите /publish для продолжения без повторной отправки.") from error
+            self.store.update_payload(identifier, payload)
+        deleted = sum(item["state"] == "deleted" for item in payload["cleanup"])
+        manual = [item for item in payload["cleanup"] if item["state"] == "manual"]
+        text = f"ID #{identifier}: старых сообщений удалено: {deleted}."
+        if manual:
+            text += (f"\nОсталось для ручного удаления: {len(manual)} "
+                     "(возраст от 48 часов, неизвестная дата или нет права удаления).\n")
+            text += "\n".join(dict.fromkeys(
+                f"https://t.me/c/{str(item['channel'])[4:]}/{item['message']}" for item in manual))
+        self.notice("cleanup:" + payload["run_id"], text)
+
     async def _product(self, bot, identifier, product, routes, photos=None):
         job = self.store.job(identifier)
         if job is None:
@@ -363,6 +416,8 @@ class ChannelPublisher:
         if not updated:
             self.notice("status:" + notice_id,
                         f"ID: #{identifier}\nТовар отправлен, но статус в таблице изменён вручную и сохранён без перезаписи.")
+        # Старые сообщения удаляем только после отправки всех новых частей и записи ссылок.
+        await self._cleanup_previous(bot, identifier, payload)
         self.store.finish(identifier)
 
     @staticmethod

@@ -6,7 +6,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, C
 
 from config import is_admin
 from services.product_creation import ProductCreation
-from services.product_parser import EDIT_FIELDS, format_product_edit
+from services.product_parser import EDIT_FIELDS, format_product_edit, missing_important_fields
 from services.product_errors import STAGE, log_product_error
 from services.publication_media import split_text
 
@@ -78,8 +78,13 @@ async def show(message, draft):
         text += (f"\nЦена: {draft['product'].get('Цена', '')}"
                  f"\nОпт цена: {draft['product'].get('Опт цена', '')}")
     else:
+        missing = missing_important_fields(draft["product"])
         text = "Проверьте данные товара:\n\n" + "\n".join(
-            f"{field}: {draft['product'][field]}" for field in EDIT_FIELDS if field in draft["product"])
+            f"⚠️ {field}: пусто" if field in missing else f"{field}: {draft['product'][field]}"
+            for field in EDIT_FIELDS if field in draft["product"] or field in missing)
+        if missing:
+            text += "\n\n⚠️ Не заполнены важные поля: " + ", ".join(missing) + "."
+            text += "\nМожно дополнить через «Изменить описание» или сохранить товар с текущими данными."
         text += f"\n\nФото и видео: {len(draft['media'])}. ID будет взят из свободной строки таблицы."
         if draft["duplicates"]:
             text += "\n\n⚠️ Найдены возможные дубликаты (включая скрытые товары):"

@@ -34,6 +34,9 @@ class MediaAddition:
         return draft
 
     async def begin(self, owner, chat, identifier, *, mode=None):
+        if mode == "gallery":
+            from services.product_gallery import ProductGallery
+            return await ProductGallery(self).begin(owner, chat, identifier)
         if mode not in (None, "append", "main_photo"):
             raise ValueError("Неизвестный режим добавления медиа")
         draft = self.store.get(owner)
@@ -54,6 +57,8 @@ class MediaAddition:
 
     def collect(self, owner, message):
         draft = self.current(owner)
+        if draft.get("mode") == "gallery":
+            raise ValueError("Используйте кнопки управления галереей")
         if draft["stage"] != "collecting":
             raise ValueError("Сохранение уже началось. Нажмите «Готово», чтобы продолжить его.")
         if any(item["message"] == message.message_id for item in draft["media"]):
@@ -139,6 +144,9 @@ class MediaAddition:
         return await self.finish(owner, draft, total)
 
     async def cancel(self, owner, draft):
+        if draft.get("mode") == "gallery":
+            from services.product_gallery import ProductGallery
+            return await ProductGallery(self).close(owner, draft, cancelled=True)
         if draft.get("write_attempted"):
             product = (await asyncio.to_thread(self.sheets.media_target, draft["identifier"]))[1]["product"]
             links = media_links(product)

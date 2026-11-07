@@ -104,6 +104,15 @@ class ProductFeaturesRoutingTests(unittest.IsolatedAsyncioTestCase):
 
     async def transport(self, bot, method, **kwargs):
         self.calls.append(method)
+        if method.__api_method__ == "sendMediaGroup":
+            messages = []
+            for item in method.media:
+                message = Message(message_id=1000 + len(self.messages), date=datetime.now(timezone.utc),
+                                  chat={"id": method.chat_id, "type": "private"}, from_user=self.bot._me,
+                                  caption=item.caption, media_group_id="album").as_(bot)
+                self.messages.append(message)
+                messages.append(message)
+            return messages
         if method.__api_method__ in ("sendMessage", "sendPhoto", "sendVideo"):
             message = Message(message_id=1000 + len(self.messages), date=datetime.now(timezone.utc),
                               chat={"id": method.chat_id, "type": "private"}, from_user=self.bot._me,
@@ -232,6 +241,68 @@ class ProductFeaturesRoutingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(any((button.callback_data or "").startswith("adm:") for button in buttons), user == ADMIN_ID)
             await self.press("product:details:125", user=user, message=self.messages[-1])
             self.assertEqual(any((button.callback_data or "").startswith("adm:") for button in self.buttons()), user == ADMIN_ID)
+
+    async def test_album_controls_keep_search_navigation_favorites_and_admin_actions(self):
+        for index in self.products.index:
+            self.products.loc[index, "Фото"] = "https://example.test/a.jpg\nhttps://example.test/b.jpg"
+        incoming = Message(message_id=1, date=datetime.now(timezone.utc),
+                           chat={"id": ADMIN_ID, "type": "private"},
+                           from_user=User(id=ADMIN_ID, is_bot=False, first_name="Admin")).as_(self.bot)
+        conversation.create_session(ADMIN_ID)
+        conversation.set_search_results(ADMIN_ID, self.products.to_dict("records"))
+        await dialog.send_product(incoming, self.products.iloc[0].to_dict(), total=2)
+        controls = self.messages[-1]
+        self.assertEqual(controls.text, "\u2063")
+        self.assertIn(controls.message_id, conversation.get_session(ADMIN_ID)["product_message_ids"])
+        self.assertIn("Милан", self.messages[-3].caption)
+        self.assertIsNone(self.messages[-2].caption)
+        self.assertIsNone(self.messages[-3].reply_markup)
+        callbacks = [b.callback_data for b in self.buttons(controls)]
+        for data in ("product:next:0", "product:details:125", "fav:add:125", "adm:edit:125"):
+            self.assertIn(data, callbacks)
+        await self.press("product:next:0", user=ADMIN_ID, message=controls)
+        self.assertEqual(self.messages[-1].text, "\u2063")
+        self.assertIn("Анна", self.messages[-3].caption)
+        self.assertEqual(conversation.get_search_index(ADMIN_ID), 1)
+        await self.press("fav:add:125", user=ADMIN_ID, message=controls)
+        await self.send(FAVORITES, user=ADMIN_ID)
+        self.assertIn("Милан", self.messages[-3].caption)
+        self.assertIn("fav:remove:125", [b.callback_data for b in self.buttons()])
+        self.assertIn("fav:details:125", [b.callback_data for b in self.buttons()])
+
+    async def test_album_control_failure_does_not_resend_description_or_media(self):
+        incoming = Message(message_id=1, date=datetime.now(timezone.utc),
+                           chat={"id": 1, "type": "private"},
+                           from_user=User(id=1, is_bot=False, first_name="User")).as_(self.bot)
+        value = dict(self.products.iloc[0], Фото="https://example.test/a.jpg\nhttps://example.test/b.jpg")
+        with patch.object(Message, "answer", side_effect=TimeoutError("controls")):
+            with self.assertRaises(TimeoutError):
+                await dialog.send_product(incoming, value)
+        self.assertEqual([c.__api_method__ for c in self.calls].count("sendMediaGroup"), 1)
+        self.assertEqual([c.__api_method__ for c in self.calls].count("sendMessage"), 0)
+
+    async def test_long_product_text_stays_in_album_caption(self):
+        incoming = Message(message_id=1, date=datetime.now(timezone.utc),
+                           chat={"id": 1, "type": "private"},
+                           from_user=User(id=1, is_bot=False, first_name="User")).as_(self.bot)
+        value = dict(self.products.iloc[0], Фото="https://example.test/a.jpg\nhttps://example.test/b.jpg")
+        text = "<b>Название:</b> Милан\n" + "<b>Цвет:</b> " + "серый " * 300 + "\n💰 <b>40 000 руб</b>"
+        with patch.object(dialog, "format_product", return_value=text):
+            await dialog.send_product(incoming, value)
+        self.assertIn("Милан", self.messages[-3].caption)
+        self.assertIn("40 000 руб", self.messages[-3].caption)
+        self.assertIn("Подробнее", self.messages[-3].caption)
+        self.assertEqual(self.messages[-1].text, "\u2063")
+        self.assertEqual([c.__api_method__ for c in self.calls].count("sendMessage"), 1)
+
+    async def test_unavailable_media_falls_back_to_full_text_with_buttons(self):
+        incoming = Message(message_id=1, date=datetime.now(timezone.utc),
+                           chat={"id": 1, "type": "private"},
+                           from_user=User(id=1, is_bot=False, first_name="User")).as_(self.bot)
+        with patch.object(dialog, "send_card_media", new=AsyncMock(return_value=[])):
+            await dialog.send_product(incoming, self.products.iloc[0].to_dict())
+        self.assertIn("Милан", self.messages[-1].text)
+        self.assertIn("fav:add:125", [b.callback_data for b in self.buttons()])
 
     async def test_quick_price_buttons_follow_edit_and_are_not_shown_to_buyers(self):
         markup = product_keyboard("125", whatsapp_url="https://example.test", admin=True)

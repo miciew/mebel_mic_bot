@@ -12,6 +12,10 @@ VACANCY_FIELDS = ("Категория", "Название", "Цена", "Опи�
 MAX_PRODUCT_MEDIA = 30
 
 
+class GalleryConflict(ValueError):
+    pass
+
+
 def media_links(product):
     return [line.strip() for line in str(product.get("Фото") or "").splitlines() if line.strip()]
 
@@ -147,6 +151,31 @@ class ProductSheets(PublicationSheets):
             if any(url not in actual for url in (*old, *urls)):
                 raise ValueError("Добавление ссылок не подтверждено. Повторите «Готово».")
             return len(actual)
+
+    def replace_gallery(self, identifier, original, wanted):
+        """Только удаление/перестановка существующих ссылок, без записи иных полей."""
+        if (not isinstance(original, list) or not isinstance(wanted, list)
+                or any(not isinstance(url, str) or not url or "\n" in url or "\r" in url
+                       for url in (*original, *wanted))
+                or Counter(wanted) - Counter(original)):
+            raise ValueError("Некорректное изменение галереи")
+        with self.lock:
+            headers, row = self.media_target(identifier)
+            current = media_links(row["product"])
+            if current == wanted:
+                return len(current)
+            if current != original:
+                raise GalleryConflict("Галерея изменена другим сотрудником. Обновите список файлов.")
+            index, column = headers.index("Фото") + 1, ""
+            while index:
+                index, digit = divmod(index - 1, 26)
+                column = chr(65 + digit) + column
+            target = f"{self._range(self._catalog_title())}!{column}{row['row']}"
+            self._request("POST", "/values:batchUpdate", json={"valueInputOption": "RAW", "data": [
+                {"range": target, "values": [["\n".join(wanted)]]}]})
+            if media_links(self.media_target(identifier)[1]["product"]) != wanted:
+                raise GalleryConflict("Список файлов изменился во время записи. Обновите галерею.")
+            return len(wanted)
 
     def prepend_media(self, identifier, urls):
         """Ставим новые ссылки первыми, сохраняем остальные и не дублируем при повторе."""

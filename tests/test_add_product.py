@@ -19,7 +19,8 @@ from aiogram.types import Message, Update
 from config import ADMIN_ID
 from handlers import add_product
 from services.product_parser import (PRODUCT_FIELDS, PROTECTED_FIELDS, validate_product,
-                                     parse_product, apply_markup, format_product_edit, parse_product_edit)
+                                     parse_product, apply_markup, format_product_edit, parse_product_edit,
+                                     missing_important_fields)
 from services.product_sheets import ProductSheets
 from services.product_drafts import ProductDrafts
 from services.product_creation import ProductCreation
@@ -85,6 +86,12 @@ class MemorySheets(ProductSheets):
 
 
 class ProductValidationTests(unittest.TestCase):
+    def test_important_field_warnings_do_not_treat_zero_as_missing(self):
+        value = {"Категория": "Кухня", "Название": "Анна", "Цена": 0, "Подкатегория": " ", "Цвет": None, "Размер": "nan"}
+        self.assertEqual(missing_important_fields(value), ("Подкатегория", "Цвет", "Размер"))
+        self.assertEqual(missing_important_fields({**PRODUCT, "Подкатегория": "Прямой"}), ())
+        self.assertEqual(missing_important_fields({"Категория": "Кухня", "Название": "Анна"}),
+                         ("Цена", "Подкатегория", "Цвет", "Размер"))
     def test_manual_text_roundtrip_and_reject_invalid_fields(self):
         product = apply_markup(validate_product(dict(PRODUCT, Описание="✅ Мия\n\nЦвет: строка описания\n➖ Текст")))
         text = format_product_edit(product)
@@ -715,6 +722,44 @@ class DropboxTests(unittest.TestCase):
 
 
 class AddProductRoutingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_review_highlights_missing_important_fields_without_blocking_save(self):
+        draft = self.creator.store.create(ADMIN_ID, ADMIN_ID)
+        draft.update(stage="review", product={"Категория": "Кухня", "Название": "Анна"},
+                     media=[{"message": 1, "file_id": "photo"}])
+        self.creator.store.put(ADMIN_ID, draft)
+        before = copy.deepcopy(draft["product"])
+        await self.send("/add_product")
+        sent = [call.args[1] for call in self.bot.session.make_request.call_args_list if isinstance(call.args[1], SendMessage)]
+        text = "\n".join(method.text for method in sent)
+        for field in ("Цена", "Подкатегория", "Цвет", "Размер"):
+            self.assertIn(f"⚠️ {field}: пусто", text)
+        self.assertIn("можно", text.casefold())
+        self.assertTrue(any(b.text == "Сохранить товар" for method in sent if method.reply_markup
+                            for row in method.reply_markup.inline_keyboard for b in row))
+        self.assertEqual(self.creator.current(ADMIN_ID)["product"], before)
+        async def download(file_id, destination):
+            destination.write(picture())
+        with patch.object(Bot, "download", new=AsyncMock(side_effect=download)):
+            self.creator.storage.upload.return_value = "https://test/photo.png"
+            await self.press(f"add:{draft['token']}:{draft['revision']}:save")
+        self.assertEqual(self.creator.store.get(ADMIN_ID)["stage"], "complete")
+        self.assertEqual(len(self.creator.sheets.writes), 1)
+
+    async def test_warning_disappears_after_local_edit_fills_missing_field(self):
+        draft = self.creator.store.create(ADMIN_ID, ADMIN_ID)
+        draft.update(stage="review", product=apply_markup(validate_product(PRODUCT)),
+                     media=[{"message": 1, "file_id": "photo"}])
+        self.creator.store.put(ADMIN_ID, draft)
+        self.creator.parser = Mock(side_effect=AssertionError("No AI"))
+        await self.send("/add_product")
+        texts = lambda: [call.args[1].text for call in self.bot.session.make_request.call_args_list if isinstance(call.args[1], SendMessage)]
+        self.assertIn("⚠️ Подкатегория: пусто", "\n".join(texts()))
+        await self.press(f"add:{draft['token']}:{draft['revision']}:edit")
+        await self.send(format_product_edit({**draft["product"], "Подкатегория": "Прямой"}), identifier=2)
+        current = self.creator.current(ADMIN_ID)
+        await self.press(f"add:{current['token']}:{current['revision']}:apply_edit")
+        self.assertNotIn("⚠️ Подкатегория: пусто", texts()[-1])
+        self.creator.parser.assert_not_called()
     async def test_save_publish_button_publishes_only_after_completed_save(self):
         draft = self.creator.store.create(ADMIN_ID, ADMIN_ID)
         draft.update(stage="review", product=apply_markup(validate_product(PRODUCT)),

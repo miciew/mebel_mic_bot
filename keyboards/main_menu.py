@@ -26,7 +26,8 @@ SHARE_COLLECTION = "🔗 Поделиться подборкой"
 MY_COLLECTIONS = "📁 Мои подборки"
 CLEAR_FAVORITES = "Очистить избранное"
 LEGACY_REFINE_SEARCH = "⚙️ Уточнить поиск"
-REFINE_SEARCH = "⚙️ Изменить поиска"
+REFINE_SEARCH = "⚙️ Изменить поиск"
+REFINE_SEARCH_ALIASES = (REFINE_SEARCH, LEGACY_REFINE_SEARCH, "⚙️ Изменить поиска")
 ADMIN = "🛠 Админка"
 
 search_menu = ReplyKeyboardMarkup(

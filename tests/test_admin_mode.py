@@ -11,6 +11,7 @@ from aiogram.types import Message, ReplyKeyboardMarkup, Update, User
 from config import ADMIN_ID
 from handlers import admin_mode, catalog_check, diagnostics
 from handlers.admin_middleware import AdminWorkflowMiddleware
+from handlers.admin_search import AdminSearchPresentation
 from keyboards.admin_menu import ADMIN_TITLE, EXIT_ADMIN, CUSTOMERS, DELIVERY, admin_menu
 from keyboards.main_menu import ADMIN, FAVORITES, CHECK_CATALOG, DIAGNOSTICS, main_menu_for
 from services.admin_workflows import AdminWorkflows
@@ -117,6 +118,7 @@ class AdminModeRoutingTests(product_features.ProductFeaturesRoutingTests):
         self.admin = AdminWorkflows(self.drafts, product_creator=self.creator,
                                     product_editor=self.editor, media_addition=self.media)
         self.dp["admin_workflows"] = self.admin
+        self.bot.session.middleware(AdminSearchPresentation())
         self.dp["catalog_check"] = CatalogCheck(self.sheets)
         self.guard = AdminWorkflowMiddleware(self.admin)
         self.dp.message.outer_middleware(self.guard)
@@ -160,7 +162,7 @@ class AdminModeRoutingTests(product_features.ProductFeaturesRoutingTests):
         self.assertIn(CUSTOMERS, labels)
         self.assertIn(CHECK_CATALOG, labels)
         self.assertNotIn(FAVORITES, labels)
-        self.assertNotIn("🔎 Поиск мебели", labels)
+        self.assertIn("🔎 Поиск мебели", labels)
 
     async def test_non_admin_groups_and_foreign_private_chat_denied(self):
         await self.send(ADMIN)

@@ -10,6 +10,15 @@ STATUS = "Публиковать в канал"
 PUBLICATION_LINK = "Ссылка на публикацию в канале"
 
 
+def publication_links(value):
+    return list(dict.fromkeys(line.strip() for line in str(value or "").splitlines() if line.strip()))
+
+
+def valid_publication_link(value):
+    return isinstance(value, str) and re.fullmatch(
+        r"https://t\.me/(?:c/\d+|[A-Za-z][A-Za-z0-9_]{3,})/[1-9]\d*", value) is not None
+
+
 def normalized(value):
     return " ".join(str(value or "").casefold().replace("ё", "е").split())
 
@@ -141,13 +150,15 @@ class PublicationSheets:
                 raise ValueError(f"ID #{identifier}: товар отсутствует или ID повторяется")
             return matches[0]
 
+    def all_products(self):
+        with self.lock:
+            return records(self._values(self._catalog_title()))
+
     def mark_published(self, identifier, links):
         """Ссылки и статус записываются одним запросом; ручную отмену сохраняем."""
         if (not isinstance(links, (list, tuple)) or not links or any(
-                not isinstance(link, str) or not re.fullmatch(
-                    r"https://t\.me/(?:c/\d+|[A-Za-z][A-Za-z0-9_]{3,})/[1-9]\d*", link) for link in links)):
+                not valid_publication_link(link) for link in links)):
             raise ValueError("Некорректные ссылки публикации")
-        link_value = "\n".join(dict.fromkeys(links))
         with self.lock:
             values = self._values(self._catalog_title())
             products = records(values)
@@ -159,6 +170,7 @@ class PublicationSheets:
                 raise ValueError(f"ID #{identifier}: невозможно однозначно найти строку для записи статуса")
             row = positions[0]
             current = products[row - 2]
+            link_value = "\n".join(dict.fromkeys([*publication_links(current.get(PUBLICATION_LINK)), *links]))
             status = normalized(current.get(STATUS))
             changes = {PUBLICATION_LINK: link_value}
             if status == "опубликовать":
@@ -177,3 +189,28 @@ class PublicationSheets:
             if data:
                 self._request("POST", "/values:batchUpdate", json={"valueInputOption": "RAW", "data": data})
             return status in ("опубликовать", "опубликовано")
+
+    def remove_publication_link(self, identifier, link):
+        """Удаляем выбранное значение, а не строку по устаревшему индексу."""
+        with self.lock:
+            values = self._values(self._catalog_title())
+            products = records(values)
+            headers = [str(value).strip() for value in values[0]]
+            if PUBLICATION_LINK not in headers:
+                raise ValueError(f"В листе товаров нужна колонка «{PUBLICATION_LINK}»")
+            matches = [(i, p) for i, p in enumerate(products, 2) if product_id(p) == identifier]
+            if len(matches) != 1:
+                raise ValueError("Товар отсутствует или ID повторяется")
+            row, product = matches[0]
+            links = publication_links(product.get(PUBLICATION_LINK))
+            if link not in links:
+                return links
+            links.remove(link)
+            number, column = headers.index(PUBLICATION_LINK) + 1, ""
+            while number:
+                number, digit = divmod(number - 1, 26)
+                column = chr(65 + digit) + column
+            self._request("POST", "/values:batchUpdate", json={"valueInputOption": "RAW", "data": [
+                {"range": f"{self._range(self._catalog_title())}!{column}{row}", "values": [["\n".join(links)]]}
+            ]})
+            return links

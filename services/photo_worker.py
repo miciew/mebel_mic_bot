@@ -55,6 +55,9 @@ class Dinov2Encoder:
 
 def run_worker(connection, settings):
     """Одно изображение за раз. Ошибки не раскрывают URL, токены или содержимое фото."""
+    import signal
+    # Ctrl+C обрабатывает основной процесс; он закрывает worker при завершении.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     encoder = None
     try:
         while True:

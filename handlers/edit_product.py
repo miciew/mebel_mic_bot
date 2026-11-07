@@ -8,6 +8,7 @@ from services.product_editing import ProductEditing
 from services.product_errors import STAGE, log_product_error
 from services.product_parser import EDIT_FIELDS, format_product_edit
 from services.publication_media import split_text
+from handlers.search_return import return_keyboard
 
 router = Router(name="edit_product")
 
@@ -72,7 +73,8 @@ async def show(message, draft):
     parts = split_text(text)
     for index, part in enumerate(parts):
         await message.answer(part, parse_mode=None, reply_markup=(
-            keyboard(draft) if index == len(parts) - 1 and draft["stage"] not in ("complete", "cancelled") else None))
+            (keyboard(draft) if draft["stage"] not in ("complete", "cancelled") else return_keyboard(draft))
+            if index == len(parts) - 1 else None))
 
 
 async def report_error(message, service, error, owner):
