@@ -183,7 +183,7 @@ class AdminWorkflowMiddleware(BaseMiddleware):
         selected_input = self.service.store.input(owner, message.chat.id)
         searching = bool(selected_input and selected_input["action"] == "product_search")
         search_entry = text in SEARCH_ENTRIES or callback_data == "product:new_search" or data.get("voice_new_search")
-        search_callback = callback_data.startswith(("product:", "results:", "pl:", "rf:", "nx:")) or callback_data == "ignore"
+        search_callback = callback_data.startswith(("product:", "results:", "models:", "pl:", "rf:", "nx:")) or callback_data == "ignore"
         if active and (search_entry or search_callback or callback_data.startswith("sr:")):
             if isinstance(event, CallbackQuery):
                 await event.answer("У вас уже есть незавершённая операция")

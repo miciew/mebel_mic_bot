@@ -51,6 +51,7 @@ def list_page(products, page):
     if navigation:
         rows.append(navigation)
     rows.append([button("🖼 Карточки", "cards", start)])
+    rows.append([InlineKeyboardButton(text="🧩 По моделям", callback_data="models:page:0")])
     rows.append([InlineKeyboardButton(text="🔄 Новый поиск", callback_data="product:new_search"),
                  InlineKeyboardButton(text="🏠 Главное меню", callback_data="product:menu")])
     return text, InlineKeyboardMarkup(inline_keyboard=rows), page

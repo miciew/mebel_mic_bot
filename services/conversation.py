@@ -193,6 +193,7 @@ def set_search_results(user_id, products):
 
     session["search_results"] = products
     session.pop("results_list_message_id", None)
+    session.pop("models_message_id", None)
     session["product_message_ids"] = set()
     session["search_index"] = 0
 

@@ -671,7 +671,15 @@ async def send_results_list(message, user_id, page=0):
         await message.answer("Список товаров уже недоступен. Начните новый поиск.", parse_mode=None)
         return
     text, keyboard, page = list_page(products, page)
-    previous = session.get("results_list_message_id")
+    await send_results_page(message, user_id, text, keyboard, "results_list_message_id")
+
+
+async def send_results_page(message, user_id, text, keyboard, message_key):
+    session = get_session(user_id)
+    if session is None:
+        return
+    products = session.get("search_results")
+    previous = session.get(message_key)
     if previous and message.message_id == previous:
         try:
             await message.bot.edit_message_text(text=text, chat_id=message.chat.id, message_id=previous,
@@ -684,8 +692,52 @@ async def send_results_list(message, user_id, page=0):
                        ("message to edit not found", "message can't be edited")):
                 raise
     sent = await message.answer(text, parse_mode=None, reply_markup=keyboard)
-    session["results_list_message_id"] = sent.message_id
-    remember_product_message(user_id, sent)
+    if get_session(user_id) is session and session.get("search_results") is products:
+        session[message_key] = sent.message_id
+        remember_product_message(user_id, sent)
+
+
+async def send_models(message, user_id, *, group_index=None, page=0):
+    from services.model_groups import models_page, variants_page
+    products = get_search_results(user_id)
+    if not products:
+        await message.answer("Список моделей уже недоступен. Начните новый поиск.", parse_mode=None)
+        return
+    text, keyboard = models_page(products, page) if group_index is None else variants_page(products, group_index, page)
+    await send_results_page(message, user_id, text, keyboard, "models_message_id")
+
+
+@router.callback_query(F.data.startswith("models:"))
+async def models_callback(callback: CallbackQuery):
+    from services.model_groups import group_models, PAGE_SIZE
+    owner = callback.from_user.id
+    session = get_session(owner)
+    if not await check_product_message(callback):
+        return
+    if get_session(owner) is not session or callback.message.message_id not in session.get("product_message_ids", set()):
+        await callback.message.answer("Этот поиск уже завершён. Используйте результаты последнего поиска.", parse_mode=None)
+        return
+    products = get_search_results(owner)
+    groups = group_models(products)
+    try:
+        parts = callback.data.split(":")
+        action, index = parts[1], int(parts[2])
+        if action == "page" and len(parts) == 3 and 0 <= index < (len(groups) + PAGE_SIZE - 1) // PAGE_SIZE:
+            session["search_view"] = "models"
+            await send_models(callback.message, owner, page=index)
+        elif action == "group" and len(parts) == 4 and 0 <= index < len(groups):
+            page = int(parts[3])
+            if not 0 <= page < (len(groups[index].indices) + PAGE_SIZE - 1) // PAGE_SIZE:
+                raise ValueError("Invalid page")
+            session["search_view"] = "models"
+            await send_models(callback.message, owner, group_index=index, page=page)
+        elif action == "card" and len(parts) == 3 and 0 <= index < len(products):
+            session["search_view"] = "models"
+            await send_current_product(callback, index, force_card=True)
+        else:
+            raise ValueError("Invalid model action")
+    except (ValueError, TypeError, IndexError):
+        await callback.message.answer("Кнопка модели устарела или недоступна. Откройте список моделей заново.", parse_mode=None)
 
 
 @router.callback_query(F.data.startswith("results:"))
@@ -828,6 +880,9 @@ async def send_product(
     if search_card and session.get("search_view", "cards") == "list" and not force_card:
         await send_results_list(target, user_id, index // 10)
         return
+    if search_card and session.get("search_view") == "models" and not force_card:
+        await send_models(target, user_id)
+        return
 
     product_id = get_product_id(product)
 
@@ -845,10 +900,24 @@ async def send_product(
         **product_options(product_id, user_id, personal=target.chat.type == "private"),
     )
     if search_card:
+        from services.model_groups import group_models, PAGE_SIZE
+        groups = group_models(session["search_results"])
+        group_index = next((number for number, group in enumerate(groups) if index in group.indices), 0)
+        model_button = InlineKeyboardButton(text="🧩 По моделям", callback_data=f"models:page:{group_index // PAGE_SIZE}")
         keyboard.inline_keyboard.insert(2, [InlineKeyboardButton(
             text="📋 К списку" if session.get("search_view") == "list" else "📋 Список",
             callback_data=f"results:list:{index // 10}",
-        )])
+        ), model_button])
+        if session.get("search_view") == "models" and index in groups[group_index].indices:
+            indices = groups[group_index].indices
+            position = indices.index(index)
+            keyboard.inline_keyboard[1] = [
+                InlineKeyboardButton(text="⬅️ Предыдущий", callback_data=f"models:card:{indices[(position - 1) % len(indices)]}"),
+                InlineKeyboardButton(text=f"{position + 1}/{len(indices)}", callback_data="ignore"),
+                InlineKeyboardButton(text="➡️ Следующий", callback_data=f"models:card:{indices[(position + 1) % len(indices)]}"),
+            ]
+            keyboard.inline_keyboard.insert(3, [InlineKeyboardButton(
+                text="↩️ Варианты этой модели", callback_data=f"models:group:{group_index}:{position // PAGE_SIZE}")])
 
     media_messages = await send_card_media(target, product, text, keyboard)
     if media_messages:

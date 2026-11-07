@@ -17,6 +17,37 @@ import test_admin_mode as admin_tests
 
 
 class AdminSearchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_model_groups_preserve_admin_search_and_product_actions(self):
+        await self.open_search()
+        await self.send("125 MIC00002", user=ADMIN_ID)
+        original_transport = self.bot.session.make_request.side_effect
+
+        async def transport(bot, method, **kwargs):
+            if method.__api_method__ == "editMessageText":
+                self.calls.append(method)
+                for index, message in enumerate(self.messages):
+                    if message.message_id == method.message_id:
+                        updated = message.model_copy(update={"text": method.text, "reply_markup": method.reply_markup}).as_(bot)
+                        self.messages[index] = updated
+                        return updated
+            return await original_transport(bot, method, **kwargs)
+
+        self.bot.session.make_request.side_effect = transport
+        session = conversation.get_session(ADMIN_ID)
+        query = dict(session["query"])
+        await self.press("models:page:0", user=ADMIN_ID, message=self.messages[-1])
+        self.assertIn("Моделей: 2", self.messages[-1].text)
+        await self.press("models:group:0:0", user=ADMIN_ID, message=self.messages[-1])
+        self.assertIn("models:card:0", [b.callback_data for b in self.buttons()])
+        await self.press("models:card:0", user=ADMIN_ID, message=self.messages[-1])
+        callbacks = [b.callback_data or "" for b in self.buttons()]
+        self.assertIn("adm:edit:125", callbacks)
+        self.assertIn("models:group:0:0", callbacks)
+        self.assertNotIn("fav:add:125", callbacks)
+        self.assertEqual(session["search_view"], "models")
+        self.assertEqual(session["query"], query)
+        self.assertEqual(self.mode(), "admin")
+
     async def test_publication_links_work_in_admin_search_and_respect_active_draft(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
