@@ -5,6 +5,7 @@ from uuid import uuid4
 from services.product_media import validate_media
 from services.product_sheets import GalleryConflict, media_links
 from services.publication_media import download_photos, photo_urls
+from services.telegram_media_cache import invalidate_removed_media
 
 
 class ProductGallery:
@@ -89,6 +90,7 @@ class ProductGallery:
         except GalleryConflict:
             self.update(owner, draft, stage="conflict")
             raise
+        invalidate_removed_media(operation["before"], operation["after"], identifier=draft["identifier"])
         self.update(owner, draft, stage="browsing", gallery_links=operation["after"],
                     gallery_index=operation["index"], last_operation=operation, operation=None)
         draft["product"]["Фото"] = "\n".join(draft["gallery_links"])
@@ -104,6 +106,7 @@ class ProductGallery:
             return await self.retry(owner, draft)
         product = (await asyncio.to_thread(self.sheets.media_target, draft["identifier"]))[1]["product"]
         links = media_links(product)
+        invalidate_removed_media(draft["gallery_links"], links, identifier=draft["identifier"])
         return self.update(owner, draft, stage="browsing", product=product, gallery_links=links,
                            gallery_index=min(draft["gallery_index"], max(0, len(links) - 1)),
                            last_operation=draft.get("operation") or draft.get("last_operation"), operation=None)
@@ -113,6 +116,7 @@ class ProductGallery:
             current = media_links((await asyncio.to_thread(self.sheets.media_target, draft["identifier"]))[1]["product"])
             if current != draft["operation"]["after"]:
                 raise ValueError("Сохранение не подтверждено. Нажмите «Повторить сохранение» перед выходом.")
+            invalidate_removed_media(draft["operation"]["before"], current, identifier=draft["identifier"])
         product = draft["product"] if cancelled else (
             await asyncio.to_thread(self.sheets.media_target, draft["identifier"]))[1]["product"]
         if cancelled and draft["stage"] == "saving":

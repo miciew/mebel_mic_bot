@@ -16,6 +16,7 @@ from services.photo_search import PhotoSearch, PhotoIndexNotReady, PhotoSearchBu
 from services.photo_worker import MAX_IMAGE_BYTES, InvalidPhoto
 from services.unified_search import parse_search_request, candidate_catalog, SearchResult
 from services.search_sorting import sort_search_products
+from services.waiting import start_search_progress, search_stage
 
 photo_search_menu = search_menu
 
@@ -99,6 +100,7 @@ async def search_photo(message: Message, photo_search: PhotoSearch, *, reuse_pho
         await message.answer("Предыдущая фотография ещё обрабатывается. Дождитесь результата.")
         return
     if not reuse_photo:
+        start_search_progress()
         request = parse_search_request(get_catalog(), message.caption or "", allow_llm=False)
         clear_session(user_id)
         session = create_session(user_id)
@@ -119,9 +121,12 @@ async def search_photo(message: Message, photo_search: PhotoSearch, *, reuse_pho
         return get_session(user_id) is session and session.get("search_revision", 0) == revision
 
     try:
+        start_search_progress()
+        search_stage("Загружаю фотографию для поиска…", slow_text="Ожидаю файлы…")
         await message.answer("Ищу похожую мебель…", reply_markup=photo_search_menu)
         with LimitedPhotoBuffer() as buffer:
             await message.bot.download(file_id, destination=buffer)
+            search_stage("Подбираю товары…", slow_text="Сравниваю фотографию с каталогом…")
             params = {key: value for key, value in session["query"].items() if key != "photo"}
             products = await photo_search.search(buffer.getvalue(), params=params) if params else await photo_search.search(buffer.getvalue())
         if not current():

@@ -19,6 +19,7 @@ from handlers.add_product import router as add_product_router
 from handlers.add_media import router as add_media_router
 from handlers.edit_product import router as edit_product_router
 from handlers.product_actions import router as product_actions_router
+from handlers.product_similar import router as product_similar_router
 from handlers.favorites import router as favorites_router
 from handlers.catalog_check import router as catalog_check_router
 from services.catalog_check import CatalogCheck
@@ -64,6 +65,7 @@ from handlers.admin_search import AdminSearchPresentation
 from handlers.search_return import router as search_return_router
 from handlers.product_gallery import router as product_gallery_router
 from handlers.search_explanation import router as search_explanation_router
+from handlers.unified_search import router as model_correction_router
 from services.dropbox_storage import DropboxStorage
 from config import (PRODUCT_DRAFTS_DB_PATH, DROPBOX_APP_KEY, DROPBOX_APP_SECRET,
                     DROPBOX_REFRESH_TOKEN, DROPBOX_ACCESS_TOKEN, FAVORITES_DB_PATH,
@@ -239,9 +241,11 @@ async def main():
     dp.include_router(orders_router)
     dp.include_router(admin_mode_router)
     dp.include_router(product_actions_router)
+    dp.include_router(product_similar_router)
     dp.include_router(product_gallery_router)
     dp.include_router(search_return_router)
     dp.include_router(search_explanation_router)
+    dp.include_router(model_correction_router)
     dp.include_router(catalog_check_router)
     dp.include_router(diagnostics_router)
     dp.include_router(edit_product_router)

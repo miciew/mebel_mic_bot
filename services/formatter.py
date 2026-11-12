@@ -204,6 +204,11 @@ def format_search_summary(query, count):
 
     heading = "По выбранным условиям товаров не найдено." if count == 0 else f"🔎 Нашёл {count} {ending}."
     lines = [heading, "", "Ваш запрос:"]
+    if query.get("similar_mode"):
+        method = {"visual": "похожие внешне", "sizes": "близкие по размерам", "cheaper": "дешевле"}.get(query["similar_mode"], "похожие товары")
+        lines = [f"Похожие товары для «{query.get('similar_title', '')[:200]}»: {method}.", heading, "", "Условия подбора:"]
+        if query.get("similar_mode") == "cheaper":
+            lines.append(f"• Цена строго ниже {query['similar_price_ceiling']:g} ₽")
     if query.get("photo"):
         lines.append("• По фотографии: похожая мебель")
     if query.get("ids"):

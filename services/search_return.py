@@ -18,7 +18,8 @@ def capture_search(owner, identifier, *, message_id=None, mode="admin"):
     return {"query": deepcopy(session["query"]), "identifiers": identifiers,
             "index": identifiers.index(identifier), "selected": identifier, "mode": mode,
             "search_mode": session.get("search_mode", "unified"), "photo_file_id": session.get("photo_file_id"),
-            "search_view": session.get("search_view", "cards")}
+            "search_view": session.get("search_view", "cards"),
+            **({"similar_return": deepcopy(session["similar_return"])} if session.get("similar_return") else {})}
 
 
 def attach_search(service, owner, draft, context):

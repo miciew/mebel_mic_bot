@@ -166,12 +166,15 @@ async def ask_budget(message, owner):
 
 
 async def apply_refinement(message, owner, query, photo_search):
+    from services.waiting import start_search_progress, search_stage
     session = get_session(owner)
     catalog = get_catalog()
     if catalog is None or catalog.empty:
         raise ValueError("Каталог временно недоступен. Условия поиска сохранены.")
     if query.get("photo") and photo_search is None:
         raise ValueError("Поиск по фото сейчас недоступен. Условия поиска сохранены.")
+    start_search_progress()
+    search_stage("Подбираю товары…")
     save_retry_context(owner)
     session["query"] = query
     session["search_revision"] = session.get("search_revision", 0) + 1
@@ -185,7 +188,18 @@ async def apply_refinement(message, owner, query, photo_search):
         await search_photo(message, photo_search, reuse_photo=True, user_id=owner)
     else:
         from handlers.unified_search import present_results
-        result = execute_search(catalog, query)
+        revision = session["search_revision"]
+        if query.get("similar_mode"):
+            from services.product_similar import similar_results
+            from services.photo_search import PhotoSearchUnavailable
+            try:
+                result = await similar_results(catalog, query, photo_search)
+            except PhotoSearchUnavailable as error:
+                raise ValueError("Не удалось обновить визуальный подбор. Попробуйте позже.") from error
+        else:
+            result = execute_search(catalog, query)
+        if get_session(owner) is not session or session["search_revision"] != revision:
+            return
         await present_results(message, result, user_id=owner)
 
 

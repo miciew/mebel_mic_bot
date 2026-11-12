@@ -17,6 +17,74 @@ import test_admin_mode as admin_tests
 
 
 class AdminSearchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_model_correction_preserves_admin_mode_and_blocks_active_draft(self):
+        from handlers import unified_search
+        self.routers = (*self.routers, unified_search.router)
+        self.dp.include_router(unified_search.router)
+        await self.open_search()
+        await self.send("модель: Милон", user=ADMIN_ID)
+        session = conversation.get_session(ADMIN_ID)
+        self.assertEqual(session["query"]["name"], "милон")
+        correction = next(b.callback_data for b in self.buttons() if (b.callback_data or "").startswith("mc:"))
+        await self.press(correction, user=ADMIN_ID, message=self.messages[-1])
+        self.assertEqual(session["query"]["name"], "милан")
+        self.assertEqual(session["search_results"][0]["ID"], "125")
+        self.assertEqual(self.mode(), "admin")
+        self.assertIn("adm:edit:125", [b.callback_data for b in self.buttons()])
+        await self.send("модель: Милон", user=ADMIN_ID)
+        correction = next(b.callback_data for b in self.buttons() if (b.callback_data or "").startswith("mc:"))
+        await self.editor.begin(ADMIN_ID, ADMIN_ID, "125")
+        await self.press(correction, user=ADMIN_ID, message=self.messages[-1])
+        self.assertEqual(conversation.get_session(ADMIN_ID)["query"]["name"], "милон")
+
+    async def test_cheaper_flow_preserves_admin_and_returns_to_source(self):
+        import pandas as pd
+        from handlers import product_similar
+        from services import catalog
+        source = self.products.iloc[0].to_dict()
+        alternative = dict(source, ID="ALT", Название="Другой диван", Цена=source["Цена"] - 1)
+        catalog.CATALOG_CACHE = pd.concat([self.products, pd.DataFrame([alternative])], ignore_index=True)
+        self.routers = (*self.routers, product_similar.router)
+        self.dp.include_router(product_similar.router)
+        await self.open_search()
+        await self.send("125", user=ADMIN_ID)
+        await self.press("similar:open:125", user=ADMIN_ID, message=self.messages[-1])
+        action = next(b.callback_data for b in self.buttons() if (b.callback_data or "").startswith("similar:cheaper:"))
+        await self.press(action, user=ADMIN_ID, message=self.messages[-1])
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(ADMIN_ID)], ["ALT"])
+        back = next(b.callback_data for b in self.buttons() if (b.callback_data or "").startswith("similar:back:"))
+        await self.press(back, user=ADMIN_ID, message=self.messages[-1])
+        self.assertEqual(conversation.get_session(ADMIN_ID)["query"]["ids"], ["125"])
+        self.assertEqual(self.mode(), "admin")
+
+    async def test_similar_size_flow_and_return_preserve_admin_mode(self):
+        import pandas as pd
+        from handlers import product_similar
+        from services import catalog
+
+        self.products["Размер"] = ["240", "300"]
+        alternative = dict(self.products.iloc[0].to_dict(), ID="ALT", Название="Другой диван", Размер="225")
+        catalog.CATALOG_CACHE = pd.concat([self.products, pd.DataFrame([alternative])], ignore_index=True)
+        self.routers = (*self.routers, product_similar.router)
+        self.dp.include_router(product_similar.router)
+        await self.open_search()
+        await self.send("125", user=ADMIN_ID)
+        await self.press("similar:open:125", user=ADMIN_ID, message=self.messages[-1])
+        mode = next(b.callback_data for b in self.buttons() if (b.callback_data or "").startswith("similar:sizes:"))
+        await self.press(mode, user=ADMIN_ID, message=self.messages[-1])
+        self.assertEqual([p["ID"] for p in conversation.get_search_results(ADMIN_ID)], ["ALT"])
+        callbacks = [b.callback_data or "" for b in self.buttons()]
+        self.assertIn("adm:edit:ALT", callbacks)
+        self.assertNotIn("fav:add:ALT", callbacks)
+        back = next(data for data in callbacks if data.startswith("similar:back:"))
+        await self.press(back, user=ADMIN_ID, message=self.messages[-1])
+        self.assertEqual(conversation.get_session(ADMIN_ID)["query"]["ids"], ["125"])
+        self.assertEqual(conversation.get_search_results(ADMIN_ID)[0]["ID"], "125")
+        self.assertEqual(self.mode(), "admin")
+        await self.editor.begin(ADMIN_ID, ADMIN_ID, "125")
+        await self.press("similar:open:125", user=ADMIN_ID, message=self.messages[-1])
+        self.assertNotIn("similar_menu", conversation.get_session(ADMIN_ID))
+
     async def test_model_groups_preserve_admin_search_and_product_actions(self):
         await self.open_search()
         await self.send("125 MIC00002", user=ADMIN_ID)

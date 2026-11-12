@@ -101,6 +101,7 @@ def product_action_rows(product_id, *, admin=False, favorite=False, personal=Tru
             InlineKeyboardButton(text="❤️ Убрать из избранного" if favorite else "🤍 В избранное",
                                  callback_data=f"fav:{action}:{token}"),
         ])
+        rows.append([InlineKeyboardButton(text="🔎 Похожие товары", callback_data=f"similar:open:{token}")])
     if admin and personal:
         rows.extend([
             [InlineKeyboardButton(text="🔗 Публикации в каналах", callback_data=f"pl:open:{token}")],

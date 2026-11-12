@@ -67,6 +67,8 @@ async def return_to_search(callback: CallbackQuery, admin_workflows=None,
     session["query"] = deepcopy(context["query"])
     session["search_mode"] = context["search_mode"]
     session["search_view"] = context.get("search_view", "cards")
+    if context.get("similar_return"):
+        session["similar_return"] = deepcopy(context["similar_return"])
     if context.get("photo_file_id"):
         session["photo_file_id"] = context["photo_file_id"]
     set_search_results(owner, products)

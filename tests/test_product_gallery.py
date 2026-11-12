@@ -86,6 +86,36 @@ class GalleryServiceTests(unittest.IsolatedAsyncioTestCase):
         self.service = ProductGallery(self.media)
         self.draft = await self.media.begin(ADMIN_ID, ADMIN_ID, "125", mode="gallery")
 
+    async def test_media_cache_survives_main_selection_and_only_deleted_file_is_forgotten(self):
+        from services.telegram_media_cache import TelegramMediaCache
+        cache = TelegramMediaCache(self.path.with_name("media.db"))
+        cache.remember(123, [(OLD, "old-id", False), (SECOND, "second-id", False)])
+        with patch("services.telegram_media_cache._cache", cache):
+            self.service.move(ADMIN_ID, self.draft, 1)
+            with patch("services.product_gallery.download_photos", AsyncMock(return_value=[photo()])):
+                await self.service.make_main(ADMIN_ID, self.draft)
+            self.assertEqual(len(cache.get(123, [OLD, SECOND])), 2)
+            self.service.confirm_delete(ADMIN_ID, self.draft)
+            await self.service.delete(ADMIN_ID, self.draft)
+        self.assertEqual(cache.get(123, [OLD, SECOND]), {OLD: ("old-id", False)})
+
+    async def test_failed_gallery_write_does_not_invalidate_and_confirmed_lost_write_does(self):
+        from services.telegram_media_cache import TelegramMediaCache
+        cache = TelegramMediaCache(self.path.with_name("media.db"))
+        cache.remember(123, [(OLD, "old-id", False), (SECOND, "second-id", False)])
+        with patch("services.telegram_media_cache._cache", cache):
+            self.service.confirm_delete(ADMIN_ID, self.draft)
+            with patch.object(self.sheets, "replace_gallery", side_effect=TimeoutError):
+                with self.assertRaises(TimeoutError):
+                    await self.service.delete(ADMIN_ID, self.draft)
+            self.assertEqual(len(cache.get(123, [OLD, SECOND])), 2)
+            self.sheets.lose_response = True
+            with self.assertRaises(TimeoutError):
+                await self.service.retry(ADMIN_ID, self.draft)
+            self.assertEqual(len(cache.get(123, [OLD, SECOND])), 2)
+            await self.service.close(ADMIN_ID, self.draft, cancelled=True)
+        self.assertEqual(cache.get(123, [OLD, SECOND]), {SECOND: ("second-id", False)})
+
     async def test_select_existing_photo_preserves_others_and_never_uses_dropbox(self):
         self.service.move(ADMIN_ID, self.draft, 1)
         with patch("services.product_gallery.download_photos", AsyncMock(return_value=[photo()])):

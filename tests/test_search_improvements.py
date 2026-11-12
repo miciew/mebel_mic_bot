@@ -95,16 +95,19 @@ class TelegramCacheTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restarted.get(123, self.urls)[self.urls[0]][0], "file-0")
         self.assertEqual(restarted.get(456, self.urls), {})
 
-    async def test_rejected_cached_ids_retry_urls_once_without_download(self):
+    async def test_rejected_album_preserves_valid_ids_and_reloads_only_rejected_file(self):
         await send_card_media(self.target, self.product, "Товар", None)
         self.target.answer_media_group.reset_mock()
-        self.target.answer_media_group.side_effect = [
-            TelegramBadRequest(method=SendMediaGroup(chat_id=1, media=[]), message="wrong file id"), self.messages]
-        with patch("services.product_card_media.download_photos", new=AsyncMock()) as download:
+        error = TelegramBadRequest(method=SendMediaGroup(chat_id=1, media=[]), message="wrong file id")
+        self.target.answer_media_group.side_effect = error
+        replacement = SimpleNamespace(photo=[SimpleNamespace(file_id="replacement")], video=None)
+        self.target.answer_photo.side_effect = [self.messages[0], error, replacement]
+        with patch("services.product_card_media.download_photos", new=AsyncMock(return_value=[b"photo"])) as download:
             await send_card_media(self.target, self.product, "Товар", None)
-        self.assertEqual(self.target.answer_media_group.await_count, 2)
-        self.assertEqual([m.media for m in self.target.answer_media_group.call_args.kwargs["media"]], self.urls)
-        download.assert_not_awaited()
+        self.assertEqual(self.target.answer_media_group.await_count, 1)
+        download.assert_awaited_once_with([self.urls[1]])
+        self.assertEqual(self.cache.get(123, self.urls), {
+            self.urls[0]: ("file-0", False), self.urls[1]: ("replacement", False)})
 
     async def test_timeout_does_not_duplicate_cached_album(self):
         await send_card_media(self.target, self.product, "Товар", None)

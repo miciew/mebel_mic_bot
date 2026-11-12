@@ -167,6 +167,15 @@ class MediaAdditionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sheets.links()[0], OLD)
         self.refresh.assert_awaited_once()
 
+    async def test_append_does_not_forget_existing_telegram_media(self):
+        from services.telegram_media_cache import TelegramMediaCache
+        cache = TelegramMediaCache(self.path.with_name("media.db"))
+        cache.remember(123, [(OLD, "old-id", False)])
+        with patch("services.telegram_media_cache._cache", cache):
+            draft = await self.collected()
+            await self.service.save(self.bot, ADMIN_ID, draft)
+        self.assertEqual(cache.get(123, [OLD]), {OLD: ("old-id", False)})
+
     async def test_product_without_media(self):
         self.sheets.values[1][HEADERS.index("Фото")] = ""
         draft = await self.collected(files=("photo",))

@@ -1,5 +1,6 @@
 from urllib.parse import quote
 from copy import deepcopy
+import asyncio
 import re
 import logging
 import sqlite3
@@ -71,7 +72,7 @@ from services.formatter import (
 )
 
 from services.logger import log_search
-from services.waiting import show_waiting
+from services.waiting import start_search_progress, search_stage, search_is_current
 
 from keyboards.dynamic import (
     make_keyboard,
@@ -369,6 +370,7 @@ async def dialog(message: Message, *, parsed_override=None, preserve_query=False
     # ЕСЛИ ЖДЕМ ОТВЕТ НА КОНКРЕТНЫЙ ВОПРОС
     # ==========================================
 
+    start_search_progress()
     current_field = get_current_question(user_id)
 
     # Явная смена категории — новый запрос; обычные ответы не отправляем в LLM.
@@ -414,12 +416,14 @@ async def dialog(message: Message, *, parsed_override=None, preserve_query=False
             return
     elif not current_field or current_field == "category":
         if parsed_override is None:
-            revision = session.get("search_revision", 0)
-            if not await show_waiting():
+            session["search_revision"] = session.get("search_revision", 0) + 1
+            revision = session["search_revision"]
+            parsed = await asyncio.to_thread(parse_query, text)
+            if (not search_is_current() or get_session(user_id) is not session
+                    or session.get("search_revision", 0) != revision):
                 return
-            if get_session(user_id) is not session or session.get("search_revision", 0) != revision:
-                return
-        parsed = parse_query(text) if parsed_override is None else deepcopy(parsed_override)
+        else:
+            parsed = deepcopy(parsed_override)
         issues = parsed.pop("dimension_issues", [])
     else:
         parsed, issues = None, []
@@ -523,6 +527,7 @@ async def dialog(message: Message, *, parsed_override=None, preserve_query=False
             reply_markup=ReplyKeyboardRemove(),
         )
         return
+    search_stage("Подбираю товары…")
     normalize_corner_query(query, catalog)
     filtered_catalog = filter_for_question(catalog, query)
     if filtered_catalog.empty:
@@ -573,10 +578,11 @@ async def dialog(message: Message, *, parsed_override=None, preserve_query=False
         "🔍 Подбираю подходящие варианты..."
     )
 
-    products = search(
-        text,
-        query
-    )
+    revision = session.get("search_revision", 0)
+    products = await asyncio.to_thread(search, text, deepcopy(query))
+    if (not search_is_current() or get_session(user_id) is not session
+            or session.get("search_revision", 0) != revision):
+        return
 
     if not products:
         await loading.delete()
@@ -679,6 +685,10 @@ async def send_results_page(message, user_id, text, keyboard, message_key):
     if session is None:
         return
     products = session.get("search_results")
+    from services.product_similar import return_button
+    back = return_button(session)
+    if back:
+        keyboard.inline_keyboard.append([back])
     previous = session.get(message_key)
     if previous and message.message_id == previous:
         try:
@@ -900,14 +910,20 @@ async def send_product(
         **product_options(product_id, user_id, personal=target.chat.type == "private"),
     )
     if search_card:
+        from services.product_similar import return_button
+        back = return_button(session)
+        if back:
+            keyboard.inline_keyboard.append([back])
         from services.model_groups import group_models, PAGE_SIZE
         groups = group_models(session["search_results"])
         group_index = next((number for number, group in enumerate(groups) if index in group.indices), 0)
-        model_button = InlineKeyboardButton(text="🧩 По моделям", callback_data=f"models:page:{group_index // PAGE_SIZE}")
-        keyboard.inline_keyboard.insert(2, [InlineKeyboardButton(
+        view_buttons = [InlineKeyboardButton(
             text="📋 К списку" if session.get("search_view") == "list" else "📋 Список",
             callback_data=f"results:list:{index // 10}",
-        ), model_button])
+        )]
+        if any(len(group.indices) > 1 for group in groups):
+            view_buttons.append(InlineKeyboardButton(text="🧩 По моделям", callback_data=f"models:page:{group_index // PAGE_SIZE}"))
+        keyboard.inline_keyboard.insert(2, view_buttons)
         if session.get("search_view") == "models" and index in groups[group_index].indices:
             indices = groups[group_index].indices
             position = indices.index(index)

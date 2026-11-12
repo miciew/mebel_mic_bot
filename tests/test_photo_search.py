@@ -162,6 +162,29 @@ class PhotoImageTests(unittest.TestCase):
 
 
 class PhotoServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_search_product_downloads_only_current_main_photo_when_not_indexed(self):
+        self.data = pd.DataFrame([product("A", "https://example.test/new.jpg"), product("B")])
+        self.index.replace([record("A"), record("B", vector=(0.8, 0.6))], 123)
+        found = await self.service.search_product(self.data.iloc[0].to_dict())
+        self.assertEqual([p["ID"] for p in found], ["B"])
+        self.download.assert_awaited_once_with("https://example.test/new.jpg")
+        self.encoder.encode.assert_awaited_once()
+
+    async def test_search_product_obeys_queue_limit(self):
+        self.service.active_queries = self.service.queue_size
+        with self.assertRaises(PhotoSearchBusy):
+            await self.service.search_product(product())
+        self.download.assert_not_awaited()
+
+    async def test_search_product_uses_main_photo_index_and_excludes_self_before_cutoff(self):
+        self.data = pd.DataFrame([product("A", Категория="Диван"), product("B", Категория="Диван")])
+        self.index.replace([record("A"), record("B", vector=(0.8, 0.6))], 123)
+        found = await self.service.search_product(self.data.iloc[0].to_dict(), params={"category": "диван"})
+        self.assertEqual([p["ID"] for p in found], ["B"])
+        self.download.assert_not_awaited()
+        self.encoder.encode.assert_not_awaited()
+        self.assertEqual(self.service.active_queries, 0)
+
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

@@ -1,13 +1,29 @@
 """Google Sheets для публикаций: все товары, без фильтра «Показывать»."""
 import re
 import threading
+import logging
+import time
+from contextlib import suppress
 from urllib.parse import quote, parse_qs, urlparse
 
+import requests
+from google.auth.exceptions import TransportError
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2.service_account import Credentials
 
 STATUS = "Публиковать в канал"
 PUBLICATION_LINK = "Ссылка на публикацию в канале"
+logger = logging.getLogger(__name__)
+READ_ATTEMPTS = 3
+TRANSIENT_STATUSES = {429, 500, 502, 503, 504}
+
+
+class SheetsRequestError(RuntimeError):
+    """Безопасная причина сбоя без адреса таблицы, токенов и текста запроса."""
+    def __init__(self, method, reason):
+        self.method = method
+        action = "прочитать Google Sheets" if method == "GET" else "подтвердить запись в Google Sheets"
+        super().__init__(f"Не удалось {action}: {reason}")
 
 
 def publication_links(value):
@@ -104,14 +120,44 @@ class PublicationSheets:
         self.lock = threading.RLock()
 
     def _request(self, method, suffix="", **kwargs):
-        if self.session is None:
-            credentials = Credentials.from_service_account_file(
-                self.credentials_file, scopes=["https://www.googleapis.com/auth/spreadsheets"])
-            self.session = AuthorizedSession(credentials, refresh_timeout=25)
-        response = self.session.request(method, self.base + suffix, timeout=25, **kwargs)
-        if not response.ok:
-            raise RuntimeError(f"Google Sheets API: HTTP {response.status_code}. Проверьте доступ сервисного аккаунта.")
-        return response.json()
+        method = method.upper()
+        attempts = READ_ATTEMPTS if method == "GET" else 1
+        # Сессия общая у чтения и записи. Не закрываем её из соседнего потока.
+        with self.lock:
+            for attempt in range(attempts):
+                retryable = True
+                try:
+                    if self.session is None:
+                        credentials = Credentials.from_service_account_file(
+                            self.credentials_file, scopes=["https://www.googleapis.com/auth/spreadsheets"])
+                        self.session = AuthorizedSession(credentials, refresh_timeout=25)
+                    response = self.session.request(method, self.base + suffix, timeout=25, **kwargs)
+                    if response.ok:
+                        return response.json()
+                    status = response.status_code
+                    response.close()
+                    retryable = status in TRANSIENT_STATUSES
+                    if status in (401, 403):
+                        reason = f"нет доступа к таблице (HTTP {status}). Проверьте права сервисного аккаунта."
+                    elif status == 429:
+                        reason = "Google временно ограничил частоту запросов (HTTP 429)."
+                    else:
+                        reason = f"сервер Google вернул HTTP {status}."
+                    kind = f"HTTP {status}"
+                except requests.exceptions.Timeout:
+                    reason, kind = "сервер не ответил за отведённое время.", "TimeoutError"
+                except (requests.exceptions.ConnectionError, TransportError):
+                    reason, kind = "соединение с Google было прервано.", "ConnectionError"
+                except requests.exceptions.JSONDecodeError:
+                    reason, kind = "сервер Google вернул некорректный ответ.", "JSONDecodeError"
+                if self.session is not None:
+                    with suppress(Exception):
+                        self.session.close()
+                    self.session = None
+                logger.warning("Google Sheets %s: %s; попытка %s/%s", method, kind, attempt + 1, attempts)
+                if not retryable or attempt + 1 == attempts:
+                    raise SheetsRequestError(method, reason) from None
+                time.sleep(attempt + 1)
 
     def _catalog_title(self):
         if self.title is None:

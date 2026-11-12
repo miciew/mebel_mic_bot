@@ -37,6 +37,12 @@ class ProductCreation:
 
     @staticmethod
     def reason(error):
+        from services.publication_sheets import SheetsRequestError
+        if isinstance(error, SheetsRequestError):
+            if error.method == "GET":
+                return f"{error}\nЧерновик сохранён; повторите действие позже."
+            return (f"{error}\nЧерновик сохранён. Повторите действие: бот сначала проверит, "
+                    "применилась ли запись.")
         return str(error) if isinstance(error, ValueError) else "Сервис временно недоступен. Черновик сохранён; повторите действие."
 
     def current(self, owner, token=None, revision=None):

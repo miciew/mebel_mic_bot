@@ -46,6 +46,14 @@ DROPBOX_REFRESH_TOKEN=...
 
 ## Проверки
 
+При тайм-ауте, обрыве соединения, HTTP 429/500/502/503/504 или повреждённом JSON
+чтение Google Sheets повторяется до трёх раз с паузами 1 и 2 секунды. После сбоя
+соединение пересоздаётся; тайм-аут одного запроса — 25 секунд. Ошибки доступа и
+неверные запросы не повторяются. В сообщении пользователю указываются Google Sheets
+и причина сбоя, черновик сохраняется. POST/PUT/PATCH/DELETE автоматически не повторяются:
+при потерянном ответе записи пользователь повторяет действие через сохранённый черновик,
+а существующий workflow сначала проверяет актуальные значения в таблице.
+
 `tests/test_add_product.py` проверяет сценарии на подменённых внешних API; реальные товары, файлы и сообщения для тестов не создаются. Полный набор: `python -X utf8 tests/run_customer_audit.py`.
 
 Документация API: [Dropbox OAuth](https://developers.dropbox.com/oauth-guide), [Dropbox endpoints](https://www.dropbox.com/developers/documentation/http/documentation), [Sheets batchUpdate values](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/batchUpdate), [Telegram getFile](https://core.telegram.org/bots/api#getfile).

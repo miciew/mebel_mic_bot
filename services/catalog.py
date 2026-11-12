@@ -172,6 +172,13 @@ def _install_sheets(new_catalog, new_questions, *, source="network"):
     changed = CATALOG_CACHE is None or not CATALOG_CACHE.equals(new_catalog)
     CATALOG_CACHE, QUESTIONS_CACHE = new_catalog, new_questions
     bot_diagnostics.catalog_loaded(source)
+    from services.telegram_media_cache import get_media_cache
+    media_cache = get_media_cache()
+    if media_cache:
+        try:
+            media_cache.sync_catalog(new_catalog)
+        except Exception as error:
+            bot_diagnostics.record_error("Обновление кеша медиа Telegram", error)
     if changed:
         clear_cache()
         for listener in tuple(_catalog_listeners):

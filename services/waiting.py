@@ -9,13 +9,69 @@ from pathlib import Path
 
 from aiogram import BaseMiddleware
 from aiogram.client.session.middlewares.base import BaseRequestMiddleware
-from aiogram.methods import DeleteMessage, SendAnimation, SendMessage
+from aiogram.methods import DeleteMessage, EditMessageCaption, EditMessageText, SendAnimation, SendMessage
 from aiogram.types import CallbackQuery, FSInputFile, Message
 
 logger = logging.getLogger(__name__)
 ANIMATION = Path(__file__).resolve().parents[1] / "assets" / "waiting.gif"
 current_waiting = ContextVar("waiting_request", default=None)
 internal_request = ContextVar("waiting_internal", default=False)
+SEARCH_ACCEPTED = "Запрос принят, ищу товары…"
+
+
+def search_is_current():
+    """После ожидания AI пользователь мог перейти в другой раздел."""
+    from services.voice_context import interaction
+    screen = interaction.get()
+    scope = current_waiting.get()
+    if scope and (scope.closed or scope.state.progress_scope is not scope):
+        return False
+    return not screen or screen[1].revision == screen[2]
+
+
+def start_search_progress():
+    """Запускаем отправку подтверждения, не ожидая Telegram перед поиском."""
+    scope = current_waiting.get()
+    if scope and not scope.closed and not scope.manager.closed:
+        state = scope.state
+        if state.progress_scope is scope:
+            return
+        if state.progress_scope:
+            # Новый поиск забирает индикатор; старый AI может ещё завершать поток.
+            state.progress_scope.closed = True
+            state.holders.discard(state.progress_scope)
+        state.progress_scope = scope
+        state.loop = asyncio.get_running_loop()
+        state.changed = state.changed or asyncio.Event()
+        search_stage("Разбираю запрос…")
+        if state.render is None:
+            state.render = asyncio.create_task(scope.manager._render(state, None))
+        if state.progress is None:
+            state.progress = asyncio.create_task(scope.manager._progress(state))
+
+
+def search_stage(text=None, *, slow_text=None):
+    """Можно вызывать из AI-потока: ContextVar переносится через to_thread."""
+    scope = current_waiting.get()
+    if not scope or scope.closed or scope.state.progress_scope is not scope:
+        return
+    state = scope.state
+
+    def update():
+        if scope.closed or state.closed or state.progress_scope is not scope or not search_is_current():
+            return
+        state.stage, state.slow_text = text or state.stage, slow_text
+        state.stage_started = state.loop.time()
+        state.changed.set()
+
+    try:
+        if asyncio.get_running_loop() is state.loop:
+            update()
+            return
+    except RuntimeError:
+        pass
+    if not state.loop.is_closed():
+        state.loop.call_soon_threadsafe(update)
 
 
 def normalized(text):
@@ -44,7 +100,10 @@ async def show_waiting():
     scope = current_waiting.get()
     if scope and not scope.closed:
         revision = scope.state.revision
-        await scope.manager.show(scope.state)
+        if scope.state.progress_scope:
+            await asyncio.sleep(0)
+        else:
+            await scope.manager.show(scope.state)
         return not scope.closed and scope.state.revision == revision
     return True
 
@@ -63,6 +122,13 @@ class Indicator:
     sent: bool = False
     closed: bool = False
     revision: int = 0
+    progress_scope: object = None
+    progress: asyncio.Task | None = None
+    loop: object = None
+    changed: asyncio.Event | None = None
+    stage: str = ""
+    slow_text: str | None = None
+    stage_started: float = 0
 
 
 @dataclass(eq=False)
@@ -74,11 +140,12 @@ class WaitingScope:
 
 
 class WaitingIndicators:
-    def __init__(self, *, animation=ANIMATION, delay=0.7, timeout=5):
+    def __init__(self, *, animation=ANIMATION, delay=0.7, timeout=5, slow_after=10):
         self.animation, self.delay, self.timeout = Path(animation), delay, timeout
         self.states, self.messages, self.file_ids = {}, {}, {}
         self.cleanups = set()
         self.closed = False
+        self.slow_after = slow_after
 
     def enter(self, bot, message, owner):
         key = (bot.id, message.chat.id, owner)
@@ -115,16 +182,23 @@ class WaitingIndicators:
                                message_thread_id=method.message_thread_id or state.thread_id,
                                business_connection_id=method.business_connection_id or state.business_id)
             try:
-                result = await asyncio.wait_for(state.bot(SendAnimation(
-                    animation=self.file_ids.get(state.bot.id) or FSInputFile(self.animation),
-                    **options)), self.timeout)
+                method = (SendMessage(text=SEARCH_ACCEPTED, **options) if state.progress_scope else
+                          SendAnimation(animation=self.file_ids.get(state.bot.id) or FSInputFile(self.animation),
+                                        **options))
+                result = await asyncio.wait_for(state.bot(method), self.timeout)
                 if result.animation:
                     self.file_ids[state.bot.id] = result.animation.file_id
             except Exception as error:
-                logger.warning("Индикатор GIF недоступен (%s)", type(error).__name__)
+                logger.warning("Индикатор ожидания недоступен (%s)", type(error).__name__)
+                if isinstance(method, SendMessage):
+                    # При таймауте текст уже мог уйти: не создаём второе сообщение.
+                    state.message = Message(message_id=0, date=datetime.now(timezone.utc),
+                                            chat={"id": state.chat_id, "type": "private"}).as_(state.bot)
+                    return state.message
                 try:
                     result = await asyncio.wait_for(state.bot(SendMessage(
-                        text="Обрабатываю запрос…", **options)), self.timeout)
+                        text=SEARCH_ACCEPTED if state.progress_scope else "Обрабатываю запрос…",
+                        **options)), self.timeout)
                 except Exception as fallback_error:
                     logger.warning("Индикатор ожидания недоступен (%s)", type(fallback_error).__name__)
                     # Сбой оформления ожидания не должен отменять сохранение/оплату.
@@ -134,6 +208,40 @@ class WaitingIndicators:
             state.message, state.sent = result, True
             self.messages[(state.bot.id, state.chat_id, result.message_id)] = state
             return result
+        finally:
+            internal_request.reset(token)
+
+    async def _progress(self, state):
+        """Меняем одно сообщение; ошибки индикатора не прерывают поиск."""
+        await asyncio.shield(state.render)
+        if not state.sent:
+            return
+        displayed = SEARCH_ACCEPTED if not state.message.animation else ""
+        token = internal_request.set(True)
+        try:
+            while not state.closed:
+                state.changed.clear()
+                remaining = self.slow_after - (state.loop.time() - state.stage_started)
+                text = state.stage
+                if state.slow_text and remaining <= 0:
+                    text += "\n" + state.slow_text
+                if text and text != displayed:
+                    method = (EditMessageCaption(caption=text, parse_mode=None) if state.message.animation else
+                              EditMessageText(text=text, parse_mode=None))
+                    method.chat_id, method.message_id = state.chat_id, state.message.message_id
+                    method.business_connection_id = state.business_id
+                    try:
+                        await asyncio.wait_for(state.bot(method), self.timeout)
+                        displayed = text
+                    except Exception as error:
+                        logger.warning("Обновление этапа поиска недоступно (%s)", type(error).__name__)
+                if state.changed.is_set():
+                    continue
+                delay = remaining if state.slow_text and remaining > 0 else None
+                try:
+                    await asyncio.wait_for(state.changed.wait(), delay)
+                except asyncio.TimeoutError:
+                    pass
         finally:
             internal_request.reset(token)
 
@@ -159,6 +267,10 @@ class WaitingIndicators:
         await asyncio.shield(self._finish_task(state))
 
     async def _finish(self, state):
+        if state.progress:
+            state.progress.cancel()
+            with suppress(asyncio.CancelledError):
+                await state.progress
         if state.timer:
             state.timer.cancel()
             with suppress(asyncio.CancelledError):
@@ -221,6 +333,8 @@ class WaitingRequests(BaseRequestMiddleware):
             if (bot.id, method.chat_id, method.message_id) in self.indicators.messages:
                 return True
             scope = current_waiting.get()
+            if scope and scope.state.progress_scope and method.message_id == 0 and method.chat_id == scope.state.chat_id:
+                return True
             if scope and scope.manager is self.indicators and scope.state.message and not scope.state.sent:
                 if method.message_id == 0 and method.chat_id == scope.state.chat_id:
                     return True
@@ -229,5 +343,9 @@ class WaitingRequests(BaseRequestMiddleware):
                 and scope.manager is self.indicators and method.chat_id == scope.state.chat_id):
             text = normalized(method.text)
             if text in WAIT_TEXTS or text in BUSY_TEXTS and len(scope.state.holders) > 1:
+                if scope.state.progress_scope:
+                    return scope.state.message or Message(
+                        message_id=0, date=datetime.now(timezone.utc),
+                        chat={"id": scope.state.chat_id, "type": "private"}).as_(bot)
                 return await self.indicators.show(scope.state, method)
         return await make_request(bot, method)

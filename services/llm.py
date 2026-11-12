@@ -4,6 +4,7 @@ from config import OPENROUTER_API_KEY, MODELS
 import json
 from time import perf_counter
 from uuid import uuid4
+from services.waiting import search_stage
 
 client = OpenAI(
     api_key=OPENROUTER_API_KEY,
@@ -27,6 +28,7 @@ def ask_llm(system_prompt, user_prompt, temperature=0.2, top_p=None,
     _llm_log(request_id, f"Начало запроса; моделей: {len(MODELS)}")
 
     last_error = None
+    search_stage(slow_text="AI ещё не ответил. Продолжаю ожидание…")
 
     for attempt, model in enumerate(MODELS, start=1):
         attempt_started = perf_counter()
@@ -66,6 +68,7 @@ def ask_llm(system_prompt, user_prompt, temperature=0.2, top_p=None,
                 _llm_log(request_id, "Предупреждение: текст ответа пустой")
             _llm_log(request_id, f"Запрос завершён; общее время: {perf_counter() - started:.2f} с")
 
+            search_stage()
             return {
                 "success": True,
                 "model": model,
@@ -86,6 +89,7 @@ def ask_llm(system_prompt, user_prompt, temperature=0.2, top_p=None,
             continue
 
     _llm_log(request_id, f"Все модели завершились ошибкой; общее время: {perf_counter() - started:.2f} с")
+    search_stage()
     return {
         "success": False,
         "model": None,

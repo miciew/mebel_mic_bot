@@ -3,7 +3,6 @@ import asyncio
 from html import unescape
 import logging
 import re
-import sqlite3
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import BufferedInputFile, InputMediaPhoto, InputMediaVideo
@@ -12,7 +11,8 @@ from services.diagnostics import bot_diagnostics
 from services.product_media import is_video, video_url
 from services.publication_media import download_photos, photo_urls
 from services.text_delivery import split_card_html
-from services.telegram_media_cache import get_media_cache
+from services.telegram_media_cache import get_media_cache, MediaCacheSession
+from services.waiting import search_stage
 
 logger = logging.getLogger(__name__)
 ALBUM_LIMIT = 10
@@ -78,51 +78,25 @@ async def send_card_media(target, product, text, keyboard):
     urls = card_media_urls(product)
     if not urls:
         return []
+    search_stage("Отправляю фотографии…", slow_text="Ожидаю файлы…")
     caption = card_caption(text)
-    cache = get_media_cache()
     bot_id = getattr(getattr(target, "bot", None), "id", None)
-    cached = {}
-    if cache and isinstance(bot_id, int):
-        try:
-            cached = cache.get(bot_id, urls)
-        except sqlite3.Error:
-            logger.warning("Кеш Telegram недоступен; отправляем медиа по ссылкам")
+    cache = MediaCacheSession(get_media_cache(), bot_id, urls)
+    cached = cache.cached
 
     async def deliver(items, sources):
         sent = await _send(target, items, caption, keyboard)
-        if cache and isinstance(bot_id, int):
-            entries = []
-            for url, message in zip(sources, sent):
-                if url in cached:
-                    continue  # Не продлеваем TTL старого содержимого на каждом просмотре.
-                video = getattr(message, "video", None)
-                photos = getattr(message, "photo", None)
-                file_id = getattr(video or (photos[-1] if photos else None), "file_id", None)
-                if isinstance(file_id, str) and file_id:
-                    entries.append((url, file_id, bool(video)))
-            try:
-                if entries:
-                    cache.remember(bot_id, entries)
-            except sqlite3.Error:
-                logger.warning("Не удалось обновить кеш Telegram; карточка отправлена")
+        cache.remember(sources, sent)
         return sent
 
-    for _ in range(2 if cached else 1):
-        try:
-            return await deliver([cached.get(url, (url, video_url(url))) for url in urls], urls)
-        except TelegramBadRequest:
-            if cached:
-                try:
-                    cache.forget(bot_id, list(cached))
-                except sqlite3.Error:
-                    logger.warning("Не удалось очистить недействительные file_id")
-                cached = {}
-                continue
-            break
-        except Exception as error:
-            bot_diagnostics.record_error("Отправка альбома товара", error)
-            logger.warning("Отправка карточки: %s", type(error).__name__)
-            return []
+    try:
+        return await deliver([cached.get(url, (url, video_url(url))) for url in urls], urls)
+    except TelegramBadRequest:
+        pass
+    except Exception as error:
+        bot_diagnostics.record_error("Отправка альбома товара", error)
+        logger.warning("Отправка карточки: %s", type(error).__name__)
+        return []
 
     semaphore = asyncio.Semaphore(3)
 
@@ -136,6 +110,37 @@ async def send_card_media(target, product, text, keyboard):
             except Exception as error:
                 logger.warning("Загрузка медиа карточки №%s: %s", index, type(error).__name__)
                 return None
+
+    if cached:
+        # Альбом не указывает надёжно, какой file_id отклонён. Изолируем файлы
+        # одиночными отправками и перезагружаем только действительно отклонённый.
+        sent = []
+        for index, url in enumerate(urls, 1):
+            item = cached.get(url)
+            if item is None:
+                downloaded = await download(index, url)
+                if downloaded is None:
+                    continue
+                _, file, video = downloaded
+                item = file, video
+            try:
+                try:
+                    messages = await _send(target, [item], None if sent else caption, keyboard)
+                except TelegramBadRequest:
+                    if url not in cached:
+                        raise
+                    cache.forget(url)
+                    downloaded = await download(index, url)
+                    if downloaded is None:
+                        continue
+                    _, file, video = downloaded
+                    messages = await _send(target, [(file, video)], None if sent else caption, keyboard)
+                cache.remember([url], messages)
+                sent.extend(messages)
+            except Exception as error:
+                bot_diagnostics.record_error("Отправка медиа товара", error)
+                logger.warning("Медиа карточки №%s: %s", index, type(error).__name__)
+        return sent
 
     items = [item for item in await asyncio.gather(
         *(download(index, url) for index, url in enumerate(urls, 1))

@@ -188,7 +188,7 @@ class PhotoSearch:
                 if not future.done():
                     future.set_result(result)
 
-    async def search(self, data, *, params=None):
+    async def search(self, data, *, params=None, exclude_ids=()):
         if self.closed or not self.tasks:
             raise PhotoSearchUnavailable("Поиск не запущен")
         if self.active_queries >= self.queue_size:
@@ -199,16 +199,46 @@ class PhotoSearch:
             if not status["photos"]:
                 raise PhotoIndexNotReady("Фотоиндекс ещё не подготовлен")
             query = await self._embed(data, priority=0)
-            catalog = self.catalog_provider()
-            if catalog is None or "ID" not in catalog.columns:
-                raise PhotoSearchUnavailable("Каталог временно недоступен")
-            if params:
-                from services.unified_search import candidate_catalog
-                catalog = candidate_catalog(catalog, params)
-            return await asyncio.to_thread(
-                self.index.search, query, catalog, None, self.threshold,
-                max_score_drop=self.max_score_drop,
-            )
+            return await self._search_vector(query, params, exclude_ids)
+        finally:
+            self.active_queries -= 1
+
+    async def _search_vector(self, query, params, exclude_ids):
+        catalog = self.catalog_provider()
+        if catalog is None or "ID" not in catalog.columns:
+            raise PhotoSearchUnavailable("Каталог временно недоступен")
+        if params:
+            from services.unified_search import candidate_catalog
+            catalog = candidate_catalog(catalog, params)
+        if exclude_ids:
+            excluded = {str(identifier).strip().casefold() for identifier in exclude_ids}
+            catalog = catalog.loc[~catalog["ID"].astype(str).str.strip().str.casefold().isin(excluded)]
+        return await asyncio.to_thread(self.index.search, query, catalog, None, self.threshold,
+                                      max_score_drop=self.max_score_drop)
+
+    async def search_product(self, product, *, params=None):
+        from services.product_similar import main_photo
+        from services.formatter import get_product_id
+        if self.closed or not self.tasks:
+            raise PhotoSearchUnavailable("Поиск не запущен")
+        if self.active_queries >= self.queue_size:
+            raise PhotoSearchBusy("Очередь поиска заполнена")
+        url = main_photo(product)
+        if not url:
+            raise InvalidPhoto("У товара нет фотографии для сравнения")
+        identifier = get_product_id(product)
+        records = await asyncio.to_thread(self.index.records)
+        record = records.get((identifier.casefold(), url))
+        if record is None or record.vector is None:
+            data = await self.downloader(url)
+            if data is None:
+                raise InvalidPhoto("Для сравнения нужна фотография, а не видео")
+            return await self.search(data, params=params, exclude_ids=[identifier])
+        import numpy as np
+        self.active_queries += 1
+        try:
+            vector = np.frombuffer(record.vector, dtype="<f4")
+            return await self._search_vector(vector, params, [identifier])
         finally:
             self.active_queries -= 1
 

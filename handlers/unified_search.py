@@ -1,7 +1,11 @@
 """Единый вход: описание, модель, ID, фото и последующие уточнения."""
+import asyncio
 import re
+import secrets
+from copy import deepcopy
+from aiogram import F, Router
 from aiogram.enums import ParseMode
-from aiogram.types import Message
+from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.formatting import Text, Bold, BlockQuote, Italic
 
 from keyboards.dynamic import make_keyboard, RETRY_ANSWER, RESTART_SEARCH
@@ -17,7 +21,64 @@ from services.formatter import format_search_summary
 from services.publication_media import split_text
 from services.query_parser import normalize_corner_query
 from services.unified_search import parse_search_request, candidate_catalog, execute_search, SearchRequest
-from services.waiting import show_waiting
+from services.waiting import start_search_progress, search_stage, search_is_current
+
+router = Router(name="model_correction")
+
+
+async def offer_model_correction(message, owner):
+    from services.unified_search import model_suggestions
+    session = get_session(owner)
+    if not session:
+        return
+    query = deepcopy(session["query"])
+    choices = model_suggestions(get_catalog(), query)
+    if not choices:
+        return
+    token = secrets.token_hex(6)
+    session["model_correction"] = {"token": token, "query": query,
+                                   "revision": session.get("search_revision", 0), "choices": choices}
+    rows = [[InlineKeyboardButton(text=f"Искать: {name[:80]}", callback_data=f"mc:{token}:{index}")]
+            for index, name in enumerate(choices)]
+    await message.answer("Возможно, вы искали: " + ", ".join(f"«{name}»" for name in choices)
+                         + "?\nНажмите на название, чтобы исправить модель. Остальные условия сохранятся.",
+                         parse_mode=None, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("mc:"))
+async def correct_model(callback: CallbackQuery, photo_search=None):
+    from services.unified_search import model_suggestions
+    owner, message = callback.from_user.id, callback.message
+    if not message or message.chat.type != "private" or message.chat.id != owner:
+        await callback.answer("Откройте поиск в личном чате", show_alert=True)
+        return
+    session = get_session(owner)
+    state = (session or {}).get("model_correction")
+    try:
+        _, token, index = callback.data.split(":")
+        if (not state or state["token"] != token or state["query"] != session["query"]
+                or state["revision"] != session.get("search_revision", 0)):
+            raise ValueError("Предложение устарело. Выполните поиск заново.")
+        index = int(index)
+        if not 0 <= index < len(state["choices"]):
+            raise ValueError("Предложение недоступно")
+        name = state["choices"][index]
+        if name not in model_suggestions(get_catalog(), state["query"]):
+            raise ValueError("Ассортимент изменился. Выполните поиск заново.")
+    except (ValueError, TypeError) as error:
+        await callback.answer(str(error), show_alert=True)
+        return
+    # Одно подтверждение: повторное нажатие не запускает вторую выдачу.
+    session.pop("model_correction", None)
+    await callback.answer()
+    if (get_session(owner) is not session or session["query"] != state["query"]
+            or session.get("search_revision", 0) != state["revision"]):
+        return
+    from handlers.search_refinement import apply_refinement
+    try:
+        await apply_refinement(message, owner, dict(state["query"], name=name), photo_search)
+    except ValueError as error:
+        await message.answer(str(error), parse_mode=None)
 
 
 async def begin_search(message, *, user_id=None):
@@ -43,7 +104,7 @@ async def begin_search(message, *, user_id=None):
         BlockQuote(
             "➖ кухня Анна белая длиной от 2 до 2,5 метров\n"
             "➖ прямая кухня цвет сатин до 150 тыс\n"
-            "➖ угловая кухня белая длина от 2 до 2,5 метров, ширина от 4 до 6 метров\n"
+            "➖ угловая кухня белая длина от 4 до 5 метров, ширина от 1,5 до 2 метров\n"
             "➖ диван до 60000\n"
             "➖ MIC00060, MIC00070, MIC000619"
         ),
@@ -76,11 +137,20 @@ async def present_results(message, result, *, user_id=None):
     text += "\n\nМожно изменить условия или начать новый поиск."
     for part in split_text(text):
         await message.answer(part, parse_mode=None, reply_markup=search_menu)
-    if not result.products and not result.missing_model:
+    if not result.products:
+        from services.product_similar import return_button
+        from aiogram.types import InlineKeyboardMarkup
+        back = return_button(session)
+        if back:
+            await message.answer("Можно вернуться к исходному товару.",
+                                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[back]]))
+    if not result.products and not result.missing_model and session["query"].get("similar_mode") != "visual":
         from handlers.search_explanation import offer_empty_search
         await offer_empty_search(message, user_id)
     if result.products:
         await send_product(message, result.products[0], index=0, total=len(result.products), user_id=user_id)
+    elif result.missing_model:
+        await offer_model_correction(message, user_id)
 
 
 async def handle_text(message: Message, photo_search=None, *, text_override=None, request_override=None):
@@ -130,7 +200,8 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
         else:
             await handle_text(message, photo_search, text_override=resolved)
         return
-    selected = bool(session["query"].get("name") or session["query"].get("ids") or session["query"].get("photo"))
+    selected = bool(session["query"].get("name") or session["query"].get("ids") or session["query"].get("photo")
+                    or session["query"].get("similar_mode"))
     if text == RETRY_ANSWER or text.startswith("⬅"):
         if not selected:
             await dialog(message)
@@ -161,6 +232,7 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
     if current_field and text in offered and not selected:
         await dialog(message)
         return
+    start_search_progress()
     if force_results:
         if not session["query"]:
             await message.answer("Сначала укажите категорию, модель, артикул или отправьте фотографию.", reply_markup=search_menu)
@@ -175,15 +247,16 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
                 return
             request = SearchRequest({"ids": identifiers})
         else:
-            if request_override is None and current_field in (None, "category"):
-                revision = session.get("search_revision", 0)
-                if not await show_waiting():
+            request = request_override
+            if request is None:
+                session["search_revision"] = session.get("search_revision", 0) + 1
+                revision = session["search_revision"]
+                request = await asyncio.to_thread(parse_search_request, catalog, text,
+                    allow_llm=current_field in (None, "category"),
+                    allow_unknown_name=current_field in (None, "category") and not session.get("pending_dimensions"))
+                if (not search_is_current() or get_session(user_id) is not session
+                        or session.get("search_revision", 0) != revision):
                     return
-                if get_session(user_id) is not session or session.get("search_revision", 0) != revision:
-                    return
-            request = request_override or parse_search_request(catalog, text,
-                allow_llm=current_field in (None, "category"),
-                allow_unknown_name=current_field in (None, "category") and not session.get("pending_dimensions"))
         if legacy_hint == "name" and not request.params:
             from services.name_search import normalize_name
             name = normalize_name(text)
@@ -194,6 +267,7 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
             request.params["name"] = name
         if not request.params and session["query"].get("ids") and re.fullmatch(r"[\w,;\s-]+", text):
             request.params["ids"] = [value for value in re.split(r"[\s,;]+", text) if value]
+    search_stage("Подбираю товары…")
     if request.error:
         await message.answer(request.error, reply_markup=search_menu)
         return
@@ -283,4 +357,15 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
         from handlers.photo_search import search_photo
         await search_photo(message, photo_search, reuse_photo=True)
         return
-    await present_results(message, execute_search(catalog, query))
+    if query.get("similar_mode"):
+        from services.product_similar import similar_results
+        revision = session["search_revision"]
+        try:
+            result = await similar_results(catalog, query, photo_search)
+        except Exception:
+            await message.answer("Не удалось обновить подбор похожих товаров. Попробуйте позже.")
+            return
+        if get_session(user_id) is session and session["search_revision"] == revision:
+            await present_results(message, result)
+    else:
+        await present_results(message, execute_search(catalog, query))

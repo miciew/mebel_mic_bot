@@ -96,6 +96,43 @@ def _identifiers(catalog, text):
     return []
 
 
+def _name_distance(left, right):
+    """Количество правок, включая перестановку соседних букв."""
+    rows = [list(range(len(right) + 1))]
+    for i, a in enumerate(left, 1):
+        row = [i]
+        for j, b in enumerate(right, 1):
+            value = min(rows[-1][j] + 1, row[-1] + 1, rows[-1][j - 1] + (a != b))
+            if i > 1 and j > 1 and a == right[j - 2] and left[i - 2] == b:
+                value = min(value, rows[-2][j - 2] + 1)
+            row.append(value)
+        rows.append(row)
+    return rows[-1][-1]
+
+
+def model_suggestions(catalog, query):
+    """Только предложения из видимого каталога; исходный запрос не меняется."""
+    catalog = visible_catalog(catalog)
+    name = normalize_name(query.get("name", ""))
+    if (len(name) < 4 or len(name) > 100 or query.get("ids") or query.get("photo")
+            or query.get("similar_mode") or search_by_name(catalog, name)):
+        return []
+    if query.get("category"):
+        catalog = candidate_catalog(catalog, {"category": query["category"]})
+    matches = []
+    for candidate in _model_names(catalog):
+        # Номер модели не исправляем как опечатку.
+        if re.findall(r"\d+", name) != re.findall(r"\d+", candidate):
+            continue
+        limit = 1 if len(name) <= 5 else 2
+        if abs(len(candidate) - len(name)) > limit:
+            continue
+        distance = _name_distance(name, candidate)
+        if 0 < distance <= limit and distance / max(len(name), len(candidate)) <= 0.3:
+            matches.append((distance, candidate))
+    return [candidate for _, candidate in sorted(matches)[:3]]
+
+
 def _model_remainder(text, params, factories, attributes=()):
     """Кандидат в название после удаления явно указанных характеристик."""
     _, remainder, _ = parse_dimension_constraints(text, infer_sides=True)
@@ -255,6 +292,8 @@ def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=Fa
 def candidate_catalog(catalog, params):
     """Обязательные условия применяются до ранжирования и ограничения выдачи."""
     catalog = visible_catalog(catalog)
+    if params.get("similar_source") and "ID" in catalog:
+        catalog = catalog.loc[catalog["ID"].astype(str).str.strip().str.casefold() != str(params["similar_source"]).casefold()]
     if params.get("ids"):
         products = search_by_ids(catalog, " ".join(params["ids"])).products
         catalog = pd.DataFrame(products, columns=catalog.columns)
@@ -271,6 +310,18 @@ def candidate_catalog(catalog, params):
             continue
         if params.get(key) and not any(column in catalog.columns for column in alternatives):
             return catalog.iloc[:0]
+    if params.get("similar_mode") == "cheaper":
+        from services.product_parser import numeric_price
+        def price_value(value):
+            try:
+                return numeric_price(value)
+            except (ValueError, TypeError):
+                return float("nan")
+        if "Цена" not in catalog:
+            return catalog.iloc[:0]
+        catalog = catalog.copy()
+        catalog["Цена"] = catalog["Цена"].map(price_value)
+        catalog = catalog.loc[catalog["Цена"] < params["similar_price_ceiling"]]
     return filter_products(catalog, params)
 
 
@@ -285,6 +336,9 @@ def execute_search(catalog, params):
     if not params.get("name") and not params.get("ids") and params.get("sort") not in SORT_OPTIONS:
         candidates = sort_products(candidates)
     result.products = sort_search_products(candidates.to_dict("records"), params.get("sort"))
+    if params.get("similar_mode") == "sizes" and params.get("sort") not in SORT_OPTIONS:
+        from services.product_similar import dimension_distance
+        result.products.sort(key=lambda product: dimension_distance(product, params))
     if not params.get("name") and not params.get("ids"):
         result.products = result.products[:get_search_limit()]
     return result
