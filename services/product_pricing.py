@@ -1,0 +1,91 @@
+"""Подбор простого матраса для цены новой кровати или спальни."""
+import re
+
+from services.dictionaries import CATEGORY_ALIASES
+from services.dimensions import compound_dimensions
+
+
+MATTRESS_IDS = {
+    (90, 200): "MIC00514",
+    (120, 200): "MIC00515",
+    (160, 200): "MIC00516",
+    (180, 200): "MIC00517",
+}
+
+
+def includes_mattress(product):
+    category = " ".join(str(product.get("Категория", "")).casefold().split())
+    return CATEGORY_ALIASES.get(category, category) in {"кровать", "спальня"}
+
+
+def _pairs(text):
+    # В описаниях также встречается запись «180/200».
+    text = re.sub(r"(?<=\d)\s*/\s*(?=\d)", "*", text)
+    pairs = []
+    for _, dimensions in compound_dimensions(text):
+        if len(dimensions) != 2:
+            raise ValueError("Укажите размер спального места двумя числами, например 160*200 см.")
+        values = sorted(dimensions.values())
+        # В исходных описаниях единицы иногда опускают: 1800х2000.
+        if all(value >= 900 for value in values) and not re.search(r"\b(?:см|м|cm)\b", text, re.I):
+            values = [value / 10 for value in values]
+        pairs.append(tuple(values))
+    return pairs
+
+
+def mattress_size(product, description=""):
+    sources = (description, str(product.get("Описание", "") or ""),
+               str(product.get("Размер", "") or ""))
+    explicit = []
+    label = r"(?:спальн\w*\s+мест\w*|сп\.?\s*мест\w*|с\s*/\s*м|размер\w*\s+матрас\w*)"
+    for source in sources:
+        for match in re.finditer(label + r"\s*[:=–—-]?\s*([^\n;]*)", source, re.I):
+            pairs = _pairs(match[1])
+            if not pairs:
+                raise ValueError("Не удалось определить размер спального места. Укажите, например, 160*200 см.")
+            explicit.extend(pairs)
+    if explicit:
+        pairs = explicit
+    else:
+        # У спальни «Размер» относится к шкафу. Берём только размеры явно названной кровати.
+        pairs = []
+        for source in sources[:2]:
+            for match in re.finditer(r"\bкроват\w*[^\n;]*", source, re.I):
+                if not re.search(r"габарит|высот|глубин|[вВ]\s*\d", match[0], re.I):
+                    pairs.extend(_pairs(match[0]))
+        category = " ".join(str(product.get("Категория", "")).casefold().split())
+        if not pairs and CATEGORY_ALIASES.get(category, category) == "кровать":
+            size = sources[2].strip()
+            if size and size.casefold() not in {"nan", "none", "null", "—", "пусто"}:
+                pairs = _pairs(size)
+                if not pairs:
+                    raise ValueError("Укажите размер спального места, например 160*200 см.")
+    unique = set(pairs)
+    if len(unique) > 1:
+        raise ValueError("Указаны разные размеры спального места. Оставьте один размер для подбора матраса.")
+    size = next(iter(unique), (180, 200))
+    if size not in MATTRESS_IDS:
+        raise ValueError(f"Для спального места {size[0]:g}*{size[1]:g} нет настроенного простого матраса. "
+                         "Уточните размер: 90*200, 120*200, 160*200 или 180*200 см.")
+    return size
+
+
+def mattress_wholesale(product, products, description=""):
+    from services.product_parser import numeric_price
+
+    size = mattress_size(product, description)
+    identifier = MATTRESS_IDS[size]
+    matches = [item for item in products if str(item.get("ID", "")).strip() == identifier]
+    if len(matches) != 1:
+        raise ValueError(f"Матрас {identifier}: товар отсутствует или ID повторяется. Проверьте каталог.")
+    mattress = matches[0]
+    category = str(mattress.get("Категория", "")).strip().casefold()
+    subcategory = str(mattress.get("Подкатегория", "")).strip().casefold()
+    if CATEGORY_ALIASES.get(category, category) != "матрас" or subcategory != "простой":
+        raise ValueError(f"У {identifier} должны быть категория «Матрас» и подкатегория «Простой».")
+    if set(_pairs(str(mattress.get("Размер", "")))) != {size}:
+        raise ValueError(f"Размер матраса {identifier} должен быть {size[0]:g}*{size[1]:g} см. Проверьте каталог.")
+    try:
+        return numeric_price(mattress.get("Опт цена"))
+    except ValueError:
+        raise ValueError(f"У матраса {identifier} не заполнена или некорректна «Опт цена». Проверьте каталог.") from None

@@ -28,6 +28,7 @@ from services.product_duplicates import find_duplicates
 from services.product_media import validate_media, video_url
 from services.dropbox_storage import DropboxStorage, content_hash, media_path
 from services.channel_publisher import ChannelPublisher
+from services.product_pricing import MATTRESS_IDS
 
 HEADERS = ["ID", *PRODUCT_FIELDS, "Опт цена", "Фото", "Приоритет", "Хит продаж", "Показывать", "Публиковать в канал"]
 PRODUCT = {"Название": "Мия", "Категория": "Кухня", "Размер": "390 см", "Цвет": "Белый", "Цена": "120000"}
@@ -319,6 +320,72 @@ class SheetsCreationTests(unittest.TestCase):
                 MemorySheets().write_product("READY-001", dict(PRODUCT, **{field: "new"}))
 
 
+class MattressPricingTests(unittest.TestCase):
+    def setUp(self):
+        self.mattresses = [
+            {"ID": identifier, "Категория": "Матрас", "Подкатегория": "Простой",
+             "Размер": f"{width}*{length}", "Опт цена": f"р.{price:,}".replace(",", "\u00a0"),
+             "Цена": 99999, "Показывать": "Нет"}
+            for ((width, length), identifier), price in zip(MATTRESS_IDS.items(), (4400, 5300, 7000, 7100))
+        ]
+
+    def product(self, **fields):
+        return {"Категория": "Кровать", "Название": "Анна", "Цена": 10000, **fields}
+
+    def test_all_sizes_categories_and_wholesale_source(self):
+        for category in ("Кровать", "Кровати", "Спальня", "Спальни"):
+            for mattress in self.mattresses:
+                with self.subTest(category=category, size=mattress["Размер"]):
+                    product = self.product(Категория=category, Описание="Спальное место: " + mattress["Размер"])
+                    original = copy.deepcopy(product)
+                    result = apply_markup(product, self.mattresses)
+                    wholesale = int(mattress["Опт цена"][2:].replace("\u00a0", ""))
+                    self.assertEqual(result["Цена"], (10000 + wholesale) * 13 // 10)
+                    self.assertEqual(result["Опт цена"], 10000)
+                    self.assertEqual(product, original)
+
+    def test_size_formats_units_and_reversed_sides(self):
+        for size in ("90*200", "200х90", "90 × 200 см", "0,9*2 м", "900х2000 мм", "900х2000", "90/200"):
+            with self.subTest(size=size):
+                result = apply_markup(self.product(Размер=size), self.mattresses)
+                self.assertEqual(result["Цена"], 18720)
+
+    def test_missing_size_defaults_and_bedroom_wardrobe_is_ignored(self):
+        for product in (self.product(), self.product(Категория="Спальня", Размер="270*237*60"),
+                        self.product(Категория="Спальня", Размер="270*237*60",
+                                     Описание="Шкаф 270*237*60\nКровать\nВ1300хД2120хГ2200мм")):
+            self.assertEqual(apply_markup(product, self.mattresses)["Цена"], 22230)
+
+    def test_explicit_sleeping_size_overrides_overall_dimensions(self):
+        product = self.product(Размер="210*170*100", Описание="Габариты 210*170*100\nСпальное место: 160*200")
+        self.assertEqual(apply_markup(product, self.mattresses)["Цена"], 22100)
+        product = self.product(Категория="Спальня", Размер="270*237*60")
+        for description in ("Шкаф 270*237*60\nКровать 120*200", "Размер матраса\n2000х1200мм"):
+            self.assertEqual(apply_markup(product, self.mattresses, description=description)["Цена"], 19890)
+
+    def test_unknown_conflicting_or_incomplete_sizes_require_clarification(self):
+        for fields in ({"Размер": "140*200"}, {"Размер": "160"}, {"Размер": "160*200*90"},
+                       {"Описание": "Спальное место: 90*200 или 120*200"},
+                       {"Описание": "Спальное место: неизвестно"}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                apply_markup(self.product(**fields), self.mattresses)
+
+    def test_missing_duplicate_wrong_mattress_and_bad_wholesale_stop_calculation(self):
+        mattress = self.mattresses[0]
+        catalogs = [[], [mattress, mattress], [dict(mattress, Категория="Кровать")],
+                    [dict(mattress, Подкатегория="Ортопедический")], [dict(mattress, Размер="120*200")]]
+        catalogs.extend([[dict(mattress, **{"Опт цена": value})] for value in (None, "", "-1", "от 4400")])
+        for catalog in catalogs:
+            with self.subTest(catalog=catalog), self.assertRaises(ValueError):
+                apply_markup(self.product(Размер="90*200"), catalog)
+
+    def test_decimal_sum_is_rounded_only_after_markup(self):
+        mattress = dict(self.mattresses[0], **{"Опт цена": "4400,25"})
+        result = apply_markup(self.product(Размер="90*200", Цена="10000,25"), [mattress])
+        self.assertEqual(result["Цена"], 18721)
+        self.assertEqual(result["Опт цена"], 10000.25)
+
+
 class CreationJourneys(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -377,6 +444,38 @@ class CreationJourneys(unittest.IsolatedAsyncioTestCase):
         await self.review()
         self.assertEqual(self.sheets.writes, [])
         self.storage.upload.assert_not_called()
+
+    async def test_bed_mattress_preview_manual_size_change_and_save_retry(self):
+        self.sheets.values.append(row("MIC00514", Категория="Матрас", Подкатегория="Простой",
+                                      Размер="90*200", **{"Опт цена": "р.4\u00a0400"}))
+        self.sheets.values.append(row("MIC00516", Категория="Матрас", Подкатегория="Простой",
+                                      Размер="160*200", **{"Опт цена": 7000}))
+        self.creator.parser = lambda *args: {"Категория": "Кровать", "Название": "Анна",
+                                             "Цена": 10000, "Размер": "90*200"}
+        draft = await self.review()
+        self.assertEqual(draft["product"]["Цена"], 18720)
+        self.assertEqual((await self.creator.prepare(ADMIN_ID, draft))["product"]["Цена"], 18720)
+        self.creator.edit(ADMIN_ID, draft)
+        text = format_product_edit(dict(draft["product"], Размер="160*200"))
+        self.creator.collect_edit(ADMIN_ID, draft, self.message(3, text))
+        draft = await self.creator.apply_edit(ADMIN_ID, draft)
+        self.assertEqual(draft["product"]["Цена"], 22100)
+        self.assertEqual(draft["product"]["Опт цена"], 10000)
+        self.sheets.lose_response = True
+        with self.assertRaises(TimeoutError):
+            await self.creator.save(self.bot, ADMIN_ID, draft)
+        result = await self.creator.save(self.bot, ADMIN_ID, self.creator.current(ADMIN_ID))
+        self.assertEqual(result["product"]["Цена"], 22100)
+        self.assertEqual(len(self.sheets.writes), 1)
+        self.assertEqual(self.sheets.values[1][HEADERS.index("Цена")], 22100)
+
+    async def test_bed_invalid_mattress_keeps_draft_before_upload_or_write(self):
+        self.creator.parser = lambda *args: {"Категория": "Кровать", "Название": "Анна", "Цена": 10000}
+        with self.assertRaisesRegex(ValueError, "MIC00517"):
+            await self.review()
+        self.assertEqual(self.creator.current(ADMIN_ID)["stage"], "collecting")
+        self.storage.upload.assert_not_called()
+        self.assertEqual(self.sheets.writes, [])
 
     async def test_legacy_review_gets_new_prices_before_save(self):
         draft = await self.review()

@@ -9,6 +9,7 @@ from services.product_duplicates import find_duplicates
 from services.product_media import MAX_MEDIA_BYTES, validate_media
 from services.dropbox_storage import media_path
 from services.product_errors import STAGE
+from services.product_pricing import includes_mattress
 
 
 class LimitedBuffer(io.BytesIO):
@@ -100,7 +101,7 @@ class ProductCreation:
         draft["product"] = await asyncio.to_thread(self.parser, description,
                                                    {k: sorted(v) for k, v in categories.items()})
         STAGE.set("validate_price_and_duplicates")
-        draft["product"] = apply_markup(validate_product(draft["product"]))
+        draft["product"] = apply_markup(validate_product(draft["product"]), products, description=description)
         draft["duplicates"] = find_duplicates(draft["product"], products)
         draft["stage"] = "review"
         draft["revision"] += 1
@@ -120,7 +121,9 @@ class ProductCreation:
                 raise ValueError("Старый черновик уже отправлялся в таблицу без наценки. "
                                  "Нужно проверить сохранённую строку и исправить цены; "
                                  "автоматическая повторная запись остановлена.")
-            draft["product"] = apply_markup(draft["product"])
+            products = await asyncio.to_thread(self.sheets.products)
+            description = "\n".join(m["text"] for m in draft["messages"] if m["text"])
+            draft["product"] = apply_markup(draft["product"], products, description=description)
             draft["revision"] += 1
             self.store.put(owner, draft)
             return draft
@@ -235,6 +238,10 @@ class ProductCreation:
         product = parse_product_edit("\n".join(item["text"] for item in draft["edit_messages"]))
         STAGE.set("read_catalog_for_manual_edit")
         products = await asyncio.to_thread(self.sheets.products)
+        if includes_mattress(product) and ("Цена" in product or "Опт цена" in product):
+            if "Опт цена" not in product:
+                raise ValueError("Укажите «Опт цена» кровати/спальни для расчёта цены с матрасом.")
+            product = apply_markup(dict(product, Цена=product["Опт цена"]), products)
         duplicates = find_duplicates(product, products)
         draft.update(product=product, duplicates=duplicates, stage="review", manually_edited=True)
         draft.pop("edit_messages", None)

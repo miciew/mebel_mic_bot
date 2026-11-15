@@ -7,6 +7,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, C
 from config import is_admin
 from services.product_creation import ProductCreation
 from services.product_parser import EDIT_FIELDS, format_product_edit, missing_important_fields
+from services.product_pricing import includes_mattress
 from services.product_errors import STAGE, log_product_error
 from services.publication_media import split_text
 
@@ -38,11 +39,19 @@ async def show(message, draft):
             await message.answer(f"Продолжить или проверить публикацию: /publish_id {draft['identifier']}")
         return
     if draft["stage"] == "editing":
+        if includes_mattress(draft["product"]):
+            await message.answer(
+                "Для кроватей и спален укажите исходную «Опт цена» товара. "
+                "Цена пересчитается как сумма оптовых цен товара и простого матраса с наценкой 30%. "
+                "Размер спального места укажите в описании, например «Спальное место: 160*200 см»; "
+                "без размера используется 180*200 см.", parse_mode=None)
         await message.answer(
             "Скопируйте весь текст полей ниже, исправьте и отправьте обратно. "
             "Длинный текст можно отправить несколькими сообщениями по порядку. "
             "Сохраните все заголовки; «Описание» оставьте последним. "
-            "Цены принимаются как указаны, без повторной наценки. Затем нажмите «Применить изменения». "
+            + ("Цена будет рассчитана из оптовой стоимости товара и матраса. " if includes_mattress(draft["product"])
+               else "Цены принимаются как указаны, без повторной наценки. ")
+            + "Затем нажмите «Применить изменения». "
             "Для повторной попытки отправьте полный текст, начиная с «Категория:».", parse_mode=None)
         # Разделяем по строкам, чтобы скопированные части можно было соединить переносом.
         lines, part = [], ""
@@ -89,11 +98,13 @@ async def show(message, draft):
         if draft["duplicates"]:
             text += "\n\n⚠️ Найдены возможные дубликаты (включая скрытые товары):"
             for match in draft["duplicates"][:20]:
-                details = "; ".join(f"{k}: {str(v)[:500]}" for k, v in match["details"].items() if v)
-                text += f"\nID {match['id']}: {details}"
+                details = "\n".join(
+                    f"{k}:\n{str(v)[:500]}" if k == "Описание" else f"{k}: {str(v)[:500]}"
+                    for k, v in match["details"].items() if v)
+                text += f"\n\nID: {match['id']}\n{details}"
             if len(draft["duplicates"]) > 20:
                 text += f"\nВсего совпадений: {len(draft['duplicates'])}."
-            text += ("\nЕсли это другой вариант по размерам, цвету, комплектации, механизму или дверям, подтвердите отдельный вариант. "
+            text += ("\n\nЕсли это другой вариант по размерам, цвету, комплектации, механизму или дверям, подтвердите отдельный вариант. "
                      "«Сохранить и опубликовать» также подтверждает добавление отдельного варианта.")
     parts = split_text(text)
     for i, part in enumerate(parts):

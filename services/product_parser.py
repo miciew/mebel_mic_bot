@@ -34,6 +34,7 @@ def numeric_price(value):
     text = str(value).strip().casefold()
     if len(text) > 12000:
         raise ValueError("Слишком длинное поле «Цена»")
+    text = re.sub(r"^(?:₽|руб\.?|р\.)\s*", "", text)
     text = re.sub(r"\s*(?:₽|руб\.?|рублей|рубля|р\.)\s*$", "", text).strip()
     multiplier = Decimal(1)
     if re.search(r"\s*(?:к|тыс\.?|тысяч[аи]?)$", text):
@@ -55,8 +56,10 @@ def numeric_price(value):
     return int(amount) if amount == amount.to_integral_value() else float(amount)
 
 
-def apply_markup(product):
+def apply_markup(product, products=(), *, description=""):
     """Вызывать один раз после разбора, до сохранения предпросмотра."""
+    from services.product_pricing import includes_mattress, mattress_wholesale
+
     result = dict(product)
     if "Цена" not in result:
         return result
@@ -64,7 +67,10 @@ def apply_markup(product):
     category = " ".join(result["Категория"].casefold().split())
     multiplier = Decimal("1.35") if category in {"стол", "столы", "стул", "стулья"} else Decimal("1.30")
     result["Опт цена"] = wholesale
-    result["Цена"] = int((Decimal(str(wholesale)) * multiplier).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    total = Decimal(str(wholesale))
+    if includes_mattress(result):
+        total += Decimal(str(mattress_wholesale(result, products, description)))
+    result["Цена"] = int((total * multiplier).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     return result
 
 
