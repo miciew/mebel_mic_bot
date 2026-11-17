@@ -363,10 +363,30 @@ class MattressPricingTests(unittest.TestCase):
         for description in ("Шкаф 270*237*60\nКровать 120*200", "Размер матраса\n2000х1200мм"):
             self.assertEqual(apply_markup(product, self.mattresses, description=description)["Цена"], 19890)
 
-    def test_unknown_conflicting_or_incomplete_sizes_require_clarification(self):
-        for fields in ({"Размер": "140*200"}, {"Размер": "160"}, {"Размер": "160*200*90"},
-                       {"Описание": "Спальное место: 90*200 или 120*200"},
-                       {"Описание": "Спальное место: неизвестно"}):
+    def test_bed_label_size_is_used_without_confusing_overall_dimensions(self):
+        for category in ("Спальня", "Кровать"):
+            for label in ("Кровать", "Спальное место"):
+                for size, expected in (("180*200", 22230), ("90*200", 18720), ("160*200", 22100)):
+                    for text in (f"*{label} ({size}):* 2400*2200*1110мм",
+                                 f"{label}: {size}, габариты 2400*2200*1110 мм",
+                                 f"{label}:\n{size}\nГабариты: 2400*2200*1110 мм"):
+                        with self.subTest(category=category, text=text):
+                            product = self.product(Категория=category, Размер="271*229*60")
+                            self.assertEqual(apply_markup(product, self.mattresses, description=text)["Цена"], expected)
+                            self.assertEqual(apply_markup(dict(product, Описание=text), self.mattresses)["Цена"], expected)
+
+    def test_no_sleeping_size_defaults_even_if_overall_dimensions_are_present(self):
+        for category in ("Спальня", "Кровать"):
+            for description in ("Кровать: 2400*2200*1110мм", "Спальное место:",
+                                "Спальное место: неизвестно", "Кровать:\nШкаф: 270*60",
+                                "Кровать с подъёмным механизмом", ""):
+                with self.subTest(category=category, description=description):
+                    product = self.product(Категория=category, Размер="240*220*111", Описание=description)
+                    self.assertEqual(apply_markup(product, self.mattresses)["Цена"], 22230)
+        self.assertEqual(apply_markup(self.product(Размер="160"), self.mattresses)["Цена"], 22230)
+
+    def test_unknown_or_conflicting_sleeping_sizes_require_clarification(self):
+        for fields in ({"Размер": "140*200"}, {"Описание": "Спальное место: 90*200 или 120*200"}):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 apply_markup(self.product(**fields), self.mattresses)
 
@@ -475,6 +495,30 @@ class CreationJourneys(unittest.IsolatedAsyncioTestCase):
             await self.review()
         self.assertEqual(self.creator.current(ADMIN_ID)["stage"], "collecting")
         self.storage.upload.assert_not_called()
+        self.assertEqual(self.sheets.writes, [])
+
+    async def test_bedroom_screenshot_description_reaches_review_with_mattress(self):
+        self.sheets.values.append(row("MIC00517", Категория="Матрас", Подкатегория="Простой",
+                                      Размер="180*200", **{"Опт цена": 7000}))
+        description = ("Спальня Джулия стайл с ПМ 6дв\n"
+                       "Комплектация:\nКровать (180*200): 2400*2200*1110мм\n"
+                       "Тумба прикроватная: 670*502*444мм\nШкаф 6-дверный: 2716*600*2292мм")
+        self.creator.parser = lambda *args: {"Категория": "Спальня", "Название": "Джулия",
+                                             "Цена": 159600, "Размер": "271,6*229,2*60",
+                                             "Описание": description}
+        self.store.create(ADMIN_ID, ADMIN_ID)
+        draft = self.creator.collect(ADMIN_ID, self.message(1, description, "photo"))
+        draft["received_at"] = 0
+        self.store.put(ADMIN_ID, draft)
+        draft = await self.creator.prepare(ADMIN_ID, draft)
+        self.assertEqual(draft["stage"], "review")
+        self.assertEqual(draft["product"]["Цена"], 216580)
+        self.assertEqual(draft["product"]["Опт цена"], 159600)
+        self.assertEqual(draft["product"]["Размер"], "271,6*229,2*60")
+        self.creator.edit(ADMIN_ID, draft)
+        self.creator.collect_edit(ADMIN_ID, draft, self.message(2, format_product_edit(draft["product"])))
+        draft = await self.creator.apply_edit(ADMIN_ID, draft)
+        self.assertEqual(draft["product"]["Цена"], 216580)
         self.assertEqual(self.sheets.writes, [])
 
     async def test_legacy_review_gets_new_prices_before_save(self):

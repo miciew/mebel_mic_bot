@@ -18,16 +18,20 @@ def includes_mattress(product):
     return CATEGORY_ALIASES.get(category, category) in {"кровать", "спальня"}
 
 
-def _pairs(text):
+def _pairs(text, *, skip_overall=False):
     # В описаниях также встречается запись «180/200».
     text = re.sub(r"(?<=\d)\s*/\s*(?=\d)", "*", text)
+    # Запятая после размера — разделитель текста, запятая внутри числа — десятичная.
+    text = re.sub(r"[,.](?=\s|$)", " ", text)
     pairs = []
-    for _, dimensions in compound_dimensions(text):
+    for match, dimensions in compound_dimensions(text):
         if len(dimensions) != 2:
+            if skip_overall:
+                continue
             raise ValueError("Укажите размер спального места двумя числами, например 160*200 см.")
         values = sorted(dimensions.values())
         # В исходных описаниях единицы иногда опускают: 1800х2000.
-        if all(value >= 900 for value in values) and not re.search(r"\b(?:см|м|cm)\b", text, re.I):
+        if all(value >= 900 for value in values) and not re.search(r"\b(?:см|м|cm)\b", match.group(), re.I):
             values = [value / 10 for value in values]
         pairs.append(tuple(values))
     return pairs
@@ -40,26 +44,23 @@ def mattress_size(product, description=""):
     label = r"(?:спальн\w*\s+мест\w*|сп\.?\s*мест\w*|с\s*/\s*м|размер\w*\s+матрас\w*)"
     for source in sources:
         for match in re.finditer(label + r"\s*[:=–—-]?\s*([^\n;]*)", source, re.I):
-            pairs = _pairs(match[1])
-            if not pairs:
-                raise ValueError("Не удалось определить размер спального места. Укажите, например, 160*200 см.")
-            explicit.extend(pairs)
+            explicit.extend(_pairs(match[1], skip_overall=True))
     if explicit:
         pairs = explicit
     else:
         # У спальни «Размер» относится к шкафу. Берём только размеры явно названной кровати.
         pairs = []
         for source in sources[:2]:
-            for match in re.finditer(r"\bкроват\w*[^\n;]*", source, re.I):
-                if not re.search(r"габарит|высот|глубин|[вВ]\s*\d", match[0], re.I):
-                    pairs.extend(_pairs(match[0]))
+            for match in re.finditer(r"\bкроват\w*[ \t:*=_–—-]*(?:\r?\n[ \t]*)?([^\n;]*)", source, re.I):
+                # Размер в скобках относится к спальному месту, тройка после него — к габаритам.
+                context = re.split(r"\b(?:габарит\w*|высот\w*|глубин\w*|шкаф\w*|тумб\w*|комод\w*|зеркал\w*|пуф\w*|трюмо)\b",
+                                   match[1], maxsplit=1, flags=re.I)[0]
+                pairs.extend(_pairs(context, skip_overall=True))
         category = " ".join(str(product.get("Категория", "")).casefold().split())
         if not pairs and CATEGORY_ALIASES.get(category, category) == "кровать":
             size = sources[2].strip()
             if size and size.casefold() not in {"nan", "none", "null", "—", "пусто"}:
-                pairs = _pairs(size)
-                if not pairs:
-                    raise ValueError("Укажите размер спального места, например 160*200 см.")
+                pairs = _pairs(size, skip_overall=True)
     unique = set(pairs)
     if len(unique) > 1:
         raise ValueError("Указаны разные размеры спального места. Оставьте один размер для подбора матраса.")
