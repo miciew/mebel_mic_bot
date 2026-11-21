@@ -18,6 +18,21 @@ def includes_mattress(product):
     return CATEGORY_ALIASES.get(category, category) in {"кровать", "спальня"}
 
 
+def wholesale_changed(original, product):
+    """Повторный расчёт нужен только при новой оптовой цене кровати/спальни."""
+    from services.product_parser import numeric_price
+
+    if not includes_mattress(product):
+        return False
+    before, after = original.get("Опт цена"), product.get("Опт цена")
+    if before == after:
+        return False
+    try:
+        return numeric_price(before) != numeric_price(after)
+    except ValueError:
+        return True
+
+
 def _pairs(text, *, skip_overall=False):
     # В описаниях также встречается запись «180/200».
     text = re.sub(r"(?<=\d)\s*/\s*(?=\d)", "*", text)

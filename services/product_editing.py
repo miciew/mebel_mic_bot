@@ -6,7 +6,8 @@ from services.catalog import reload_catalog_async
 from services.product_creation import ProductCreation
 from services.product_edit import parse_product_patch, normalize_product_patch
 from services.product_errors import STAGE
-from services.product_parser import numeric_price
+from services.product_parser import apply_markup, numeric_price
+from services.product_pricing import wholesale_changed
 
 
 class ProductEditing:
@@ -96,8 +97,19 @@ class ProductEditing:
             raise ValueError("Нет правок. Пришлите изменённые поля или отправьте /cancel.")
         if draft["stage"] == "editing":
             changes = self.preview(draft)
+            product = dict(draft["product"], **changes)
+            validation = changes
+            if wholesale_changed(draft["product"], product):
+                if product.get("Опт цена") in (None, ""):
+                    raise ValueError("Укажите «Опт цена» кровати/спальни для расчёта цены с матрасом.")
+                products = await asyncio.to_thread(self.sheets.products)
+                priced = apply_markup(dict(product, Цена=product["Опт цена"]), products)
+                changes["Цена"] = priced["Цена"]
+                # Проверяем также поля, от которых зависит рассчитанная стоимость матраса.
+                validation = dict(changes, **{field: product.get(field, "")
+                                             for field in ("Категория", "Размер", "Описание")})
             STAGE.set("validate_product_edit")
-            await asyncio.to_thread(self.sheets.edit_state, draft["identifier"], changes, draft["product"])
+            await asyncio.to_thread(self.sheets.edit_state, draft["identifier"], validation, draft["product"])
             draft.update(stage="saving", write_changes=changes)
             self.store.put(owner, draft)
         STAGE.set("write_product_edit")

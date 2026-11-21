@@ -479,15 +479,46 @@ class CreationJourneys(unittest.IsolatedAsyncioTestCase):
         text = format_product_edit(dict(draft["product"], Размер="160*200"))
         self.creator.collect_edit(ADMIN_ID, draft, self.message(3, text))
         draft = await self.creator.apply_edit(ADMIN_ID, draft)
-        self.assertEqual(draft["product"]["Цена"], 22100)
+        self.assertEqual(draft["product"]["Цена"], 18720)
         self.assertEqual(draft["product"]["Опт цена"], 10000)
         self.sheets.lose_response = True
         with self.assertRaises(TimeoutError):
             await self.creator.save(self.bot, ADMIN_ID, draft)
         result = await self.creator.save(self.bot, ADMIN_ID, self.creator.current(ADMIN_ID))
-        self.assertEqual(result["product"]["Цена"], 22100)
+        self.assertEqual(result["product"]["Цена"], 18720)
         self.assertEqual(len(self.sheets.writes), 1)
-        self.assertEqual(self.sheets.values[1][HEADERS.index("Цена")], 22100)
+        self.assertEqual(self.sheets.values[1][HEADERS.index("Цена")], 18720)
+
+    async def test_manual_bedroom_price_and_other_edits_do_not_recalculate(self):
+        self.sheets.values.append(row("MIC00516", Категория="Матрас", Подкатегория="Простой",
+                                      Размер="160*200", **{"Опт цена": 6200}))
+        self.creator.parser = lambda *args: {"Категория": "Спальня", "Название": "Amorella",
+                                             "Цена": 79000, "Размер": "180*228*57",
+                                             "Описание": "Кровать: 160х200см"}
+        draft = await self.review()
+        self.assertEqual(draft["product"]["Цена"], 110760)
+        self.sheets.values.pop()  # Ручная цена не требует доступного матраса.
+        for index, changes in enumerate(({"Цена": 132000},
+                                         {"Размер": "90*200", "Описание": "Кровать: 90*200", "Цвет": "белый"}), 3):
+            self.creator.edit(ADMIN_ID, draft)
+            self.creator.collect_edit(ADMIN_ID, draft, self.message(
+                index, format_product_edit(dict(draft["product"], **changes))))
+            draft = await self.creator.apply_edit(ADMIN_ID, draft)
+            self.assertEqual(draft["product"]["Цена"], 132000)
+            self.assertEqual(draft["product"]["Опт цена"], 79000)
+
+    async def test_new_bedroom_wholesale_change_recalculates_price(self):
+        self.sheets.values.append(row("MIC00516", Категория="Матрас", Подкатегория="Простой",
+                                      Размер="160*200", **{"Опт цена": 6200}))
+        self.creator.parser = lambda *args: {"Категория": "Спальня", "Название": "Amorella",
+                                             "Цена": 79000, "Описание": "Кровать: 160*200"}
+        draft = await self.review()
+        self.creator.edit(ADMIN_ID, draft)
+        self.creator.collect_edit(ADMIN_ID, draft, self.message(3, format_product_edit(
+            dict(draft["product"], Цена=132000, **{"Опт цена": 80000}))))
+        draft = await self.creator.apply_edit(ADMIN_ID, draft)
+        self.assertEqual(draft["product"]["Цена"], 112060)
+        self.assertEqual(draft["product"]["Опт цена"], 80000)
 
     async def test_bed_invalid_mattress_keeps_draft_before_upload_or_write(self):
         self.creator.parser = lambda *args: {"Категория": "Кровать", "Название": "Анна", "Цена": 10000}

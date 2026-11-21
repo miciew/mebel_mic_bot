@@ -7,6 +7,7 @@ from config import is_admin
 from services.product_editing import ProductEditing
 from services.product_errors import STAGE, log_product_error
 from services.product_parser import EDIT_FIELDS, format_product_edit
+from services.product_pricing import includes_mattress
 from services.publication_media import split_text
 from handlers.search_return import return_keyboard
 
@@ -36,6 +37,9 @@ async def show(message, draft):
             value = f"{draft['write_changes'][field]:,}".replace(",", " ")
             text = (f"✅ Товар ID {draft['identifier']}\n"
                     f"{field}: {draft['product'].get(field, '') or '(пусто)'} → {value} ₽")
+        if field != "Цена" and isinstance(draft.get("write_changes", {}).get("Цена"), (int, float)):
+            price = f"{draft['write_changes']['Цена']:,}".replace(",", " ")
+            text += f"\nЦена: {price} ₽"
         if not draft.get("cache_refreshed"):
             text += "\nКаталог обновится при следующем автоматическом обновлении."
     elif draft["stage"] == "cancelled":
@@ -54,6 +58,8 @@ async def show(message, draft):
         text = (f"Товар {draft['identifier']}: {title}\n"
                 f"{label}: {draft['product'].get(field, '') or '(пусто)'} руб\n\n"
                 "Пришлите новую цену.")
+        if field == "Опт цена" and includes_mattress(draft["product"]):
+            text += "\nПри изменении оптовой цены розничная пересчитается с простым матрасом и наценкой 30%."
         if draft["changes"]:
             value = ProductEditing.preview(draft)[field]
             text += f"\nОжидает сохранения: {value} ₽. Можно повторить сохранение или исправить сумму."
@@ -69,7 +75,8 @@ async def show(message, draft):
                  "Отсутствующее поле сохраняется, пустое очищается (например «Цвет:»). "
                  "Категория обязательна, подкатегорию можно очистить. "
                  "«Описание» оставьте последним полем сообщения. "
-                 "Цены сохраняются как указаны, без наценки. Затем нажмите «Готово».")
+                 "Розничная цена сохраняется как указана. Для кроватей и спален изменение оптовой цены "
+                 "пересчитывает розничную с матрасом и наценкой 30%. Затем нажмите «Готово».")
     parts = split_text(text)
     for index, part in enumerate(parts):
         await message.answer(part, parse_mode=None, reply_markup=(

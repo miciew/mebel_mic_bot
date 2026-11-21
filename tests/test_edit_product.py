@@ -172,6 +172,70 @@ class ProductEditingTests(unittest.IsolatedAsyncioTestCase):
         await self.service.begin(owner, owner, "125")
         return self.service.collect(owner, message(1, text))
 
+    def configure_bed(self, category="Спальня", *, mattress=True):
+        self.sheets.values[1] = row("125", Категория=category, Название="Amorella",
+                                    Цена=132000, Размер="180*200", **{"Опт цена": 79000})
+        self.sheets.values[2:] = ([row("MIC00517", Категория="Матрас", Подкатегория="Простой",
+                                      Размер="180*200", **{"Опт цена": 7000})] if mattress else [])
+
+    async def test_manual_bed_retail_price_needs_no_mattress_and_is_written_as_given(self):
+        for index, category in enumerate(("Спальня", "Кровать")):
+            self.configure_bed(category, mattress=False)
+            owner = ADMIN_ID + index
+            await self.service.begin(owner, owner, "125", price_field="Цена")
+            draft = self.service.collect(owner, message(1, "150000"))
+            await self.service.save(owner, draft)
+            product = self.sheets.existing_target("125")[1]["product"]
+            self.assertEqual(product["Цена"], "150000")
+            self.assertEqual(product["Опт цена"], "79000")
+            self.assertEqual(len(self.sheets.writes[-1]["data"]), 1)
+
+    async def test_changed_bed_wholesale_reprices_in_quick_and_full_edit(self):
+        for index, (category, field) in enumerate((("Спальня", "Опт цена"), ("Кровать", None))):
+            self.configure_bed(category)
+            owner = ADMIN_ID + index
+            await self.service.begin(owner, owner, "125", price_field=field)
+            draft = self.service.collect(owner, message(1, "80000" if field else "Опт цена: 80000"))
+            await self.service.save(owner, draft)
+            product = self.sheets.existing_target("125")[1]["product"]
+            self.assertEqual(product["Опт цена"], "80000")
+            self.assertEqual(product["Цена"], "113100")
+            self.assertEqual(len(self.sheets.writes[-1]["data"]), 2)
+
+    async def test_same_wholesale_or_size_edit_preserves_manual_price(self):
+        self.configure_bed(mattress=False)
+        draft = await self.draft("Опт цена: 79000.0\nРазмер: 160*200\nОписание: Спальное место: 160*200")
+        await self.service.save(ADMIN_ID, draft)
+        self.assertEqual(self.sheets.existing_target("125")[1]["product"]["Цена"], "132000")
+
+    async def test_missing_mattress_prevents_wholesale_write(self):
+        self.configure_bed(mattress=False)
+        draft = await self.draft("Опт цена: 80000")
+        with self.assertRaisesRegex(ValueError, "MIC00517"):
+            await self.service.save(ADMIN_ID, draft)
+        self.assertEqual(self.service.current(ADMIN_ID)["stage"], "editing")
+        self.assertEqual(self.sheets.writes, [])
+
+    async def test_bed_wholesale_retry_keeps_calculated_price(self):
+        self.configure_bed()
+        draft = await self.draft("Опт цена: 80000")
+        self.sheets.lose_response = True
+        with self.assertRaises(TimeoutError):
+            await self.service.save(ADMIN_ID, draft)
+        self.sheets.values[2][HEADERS.index("Опт цена")] = 99999
+        restarted = ProductEditing(self.sheets, ProductEditDrafts(self.path), refresh=self.refresh)
+        await restarted.save(ADMIN_ID, restarted.current(ADMIN_ID))
+        self.assertEqual(self.sheets.existing_target("125")[1]["product"]["Цена"], "113100")
+        self.assertEqual(len(self.sheets.writes), 1)
+
+    async def test_concurrent_sleeping_size_change_blocks_automatic_price(self):
+        self.configure_bed()
+        draft = await self.draft("Опт цена: 80000")
+        self.sheets.values[1][HEADERS.index("Описание")] = "Спальное место: 160*200"
+        with self.assertRaisesRegex(ValueError, "изменено другим"):
+            await self.service.save(ADMIN_ID, draft)
+        self.assertEqual(self.sheets.writes, [])
+
     async def test_quick_price_mode_survives_restart_and_changes_only_selected_field(self):
         for index, field in enumerate(("Цена", "Опт цена")):
             before = self.sheets.existing_target("125")[1]["product"]

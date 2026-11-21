@@ -9,7 +9,7 @@ from services.product_duplicates import find_duplicates
 from services.product_media import MAX_MEDIA_BYTES, validate_media
 from services.dropbox_storage import media_path
 from services.product_errors import STAGE
-from services.product_pricing import includes_mattress
+from services.product_pricing import wholesale_changed
 
 
 class LimitedBuffer(io.BytesIO):
@@ -238,7 +238,7 @@ class ProductCreation:
         product = parse_product_edit("\n".join(item["text"] for item in draft["edit_messages"]))
         STAGE.set("read_catalog_for_manual_edit")
         products = await asyncio.to_thread(self.sheets.products)
-        if includes_mattress(product) and ("Цена" in product or "Опт цена" in product):
+        if wholesale_changed(draft["product"], product):
             if "Опт цена" not in product:
                 raise ValueError("Укажите «Опт цена» кровати/спальни для расчёта цены с матрасом.")
             product = apply_markup(dict(product, Цена=product["Опт цена"]), products)
