@@ -50,6 +50,7 @@ def _model_names(catalog):
     aliases = set(CATEGORY_ALIASES)
     aliases.update(alias for values in SUBCATEGORY_ALIASES.values() for alias in values)
     categories, subcategories = _aliases(catalog)
+    aliases.update(categories)
     # «Шкаф 6 дв» и его сокращение «6 дв» описывают подбор, даже если так назван товар.
     attribute_names = set(subcategories)
     for subcategory, choices in subcategories.items():
@@ -73,7 +74,7 @@ def _model_names(catalog):
             base = re.sub(r"\s+\d+$", "", core)
             if base:
                 names.add(base)
-    return names - attribute_names
+    return names - attribute_names - set(categories)
 
 
 def _identifiers(catalog, text):
@@ -225,6 +226,12 @@ def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=Fa
     # Известная форма уже разобрана локально. LLM не должна угадывать для неё
     # категорию, особенно когда «угловой» относится к нескольким категориям.
     params = parse_query(attribute_text, allow_llm=allow_llm and not name and not fields and not local_subcategory)
+    # Названия категорий берём из каталога, чтобы новые категории распознавались без
+    # отдельного изменения CATEGORY_ALIASES.
+    category_mentions = [category for category in categories
+                         if _contains(normalize_name(attribute_text), category)]
+    if category_mentions and not params.get("category"):
+        params["category"] = categories[max(category_mentions, key=lambda value: (len(value.split()), len(value)))]
     for item in fields:
         if item.key == "category":
             value = normalize_name(item.value)
