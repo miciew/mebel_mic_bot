@@ -13,10 +13,11 @@ from services.product_pricing import wholesale_changed
 class ProductEditing:
     reason = staticmethod(ProductCreation.reason)
 
-    def __init__(self, sheets, store, lock=None, refresh=reload_catalog_async):
+    def __init__(self, sheets, store, lock=None, refresh=reload_catalog_async, publisher=None):
         self.sheets, self.store = sheets, store
         self.lock = lock if lock is not None else asyncio.Lock()
         self.refresh = refresh
+        self.publisher = publisher
 
     @property
     def catalog(self):
@@ -88,7 +89,7 @@ class ProductEditing:
         self.store.put(owner, draft)
         return draft
 
-    async def save(self, owner, draft):
+    async def save(self, owner, draft, bot=None):
         if draft["stage"] not in ("editing", "saving"):
             raise ValueError("Редактирование уже завершено.")
         if draft["catalog"] != self.catalog:
@@ -115,7 +116,17 @@ class ProductEditing:
         STAGE.set("write_product_edit")
         await asyncio.to_thread(self.sheets.update_product_fields, draft["identifier"],
                                draft["write_changes"], draft["product"])
-        return await self.finish(owner, draft)
+        draft = await self.finish(owner, draft)
+        if "Цена" in draft["write_changes"] and self.publisher is not None and bot is not None:
+            updated_product = dict(draft["product"], **draft["write_changes"])
+            try:
+                draft["publication_price_updated"] = await self.publisher.update_published_price(
+                    bot, draft["identifier"], draft["product"], updated_product,
+                )
+            except Exception:
+                draft["publication_price_error"] = True
+            self.store.put(owner, draft)
+        return draft
 
     async def cancel(self, owner, draft):
         if draft["stage"] == "saving":

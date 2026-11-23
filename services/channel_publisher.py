@@ -10,7 +10,7 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, Teleg
 from aiogram.types import BufferedInputFile, InputMediaPhoto, LinkPreviewOptions
 
 from services.publication_media import (
-    download_photos, format_channel_product, photo_urls, publication_plan, split_text,
+    download_photos, format_channel_product, photo_urls, price, publication_plan, split_text,
 )
 from services.publication_sheets import STATUS, normalized, product_id, destinations
 
@@ -33,6 +33,44 @@ class ChannelPublisher:
     def notice(self, key, text):
         for index, chunk in enumerate(split_text(text)):
             self.store.notice(f"{key}:{index}", chunk, self.admin_ids)
+
+    async def update_published_price(self, bot, identifier, previous, updated):
+        """Update the price line in each stored publication without reposting media."""
+        job = self.store.job(identifier)
+        if not job:
+            return False
+        if not job["complete"]:
+            raise ValueError("Публикация товара не завершена; цену в канале обновить нельзя.")
+        old_line = "✅ Цена: " + price(previous.get("Цена", ""))
+        new_line = "✅ Цена: " + price(updated.get("Цена", ""))
+        changed = 0
+        payload = job["payload"]
+        for channel in payload["channels"]:
+            channel_id = channel["id"]
+            for index, operation in enumerate(payload["plan"]):
+                step = self.store.step(identifier, channel_id, index)
+                if not step or step["state"] != "sent" or not step["messages"]:
+                    continue
+                if operation.get("caption") and old_line in operation["caption"]:
+                    await bot.edit_message_caption(
+                        chat_id=channel_id, message_id=step["messages"][0],
+                        caption=operation["caption"].replace(old_line, new_line, 1), parse_mode=None,
+                    )
+                    operation["caption"] = operation["caption"].replace(old_line, new_line, 1)
+                    changed += 1
+                    self.store.update_payload(identifier, payload)
+                elif operation.get("kind") == "text" and old_line in operation["text"]:
+                    await bot.edit_message_text(
+                        chat_id=channel_id, message_id=step["messages"][0],
+                        text=operation["text"].replace(old_line, new_line, 1), parse_mode=None,
+                        link_preview_options=LinkPreviewOptions(is_disabled=True),
+                    )
+                    operation["text"] = operation["text"].replace(old_line, new_line, 1)
+                    changed += 1
+                    self.store.update_payload(identifier, payload)
+        if not changed:
+            raise ValueError("Не найдена строка цены в сохранённой публикации товара.")
+        return True
 
     async def flush_notices(self, bot):
         unavailable = set()

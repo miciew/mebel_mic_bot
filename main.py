@@ -203,6 +203,7 @@ async def main():
     )
     dp["product_editor"] = ProductEditing(
         creator.sheets, ProductEditDrafts(PRODUCT_DRAFTS_DB_PATH), lock=creator.lock,
+        publisher=publisher,
     )
     admin_workflows = AdminWorkflows(
         CRMDrafts(CRM_DRAFTS_DB_PATH), product_creator=creator,

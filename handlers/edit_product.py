@@ -37,6 +37,10 @@ async def show(message, draft):
             value = f"{draft['write_changes'][field]:,}".replace(",", " ")
             text = (f"✅ Товар ID {draft['identifier']}\n"
                     f"{field}: {draft['product'].get(field, '') or '(пусто)'} → {value} ₽")
+        if draft.get("publication_price_updated"):
+            text += "\nЦена обновлена в публикации канала."
+        elif draft.get("publication_price_error"):
+            text += "\nНе удалось обновить цену в публикации канала. Проверьте публикацию вручную."
         if field != "Цена" and isinstance(draft.get("write_changes", {}).get("Цена"), (int, float)):
             price = f"{draft['write_changes']['Цена']:,}".replace(",", " ")
             text += f"\nЦена: {price} ₽"
@@ -132,7 +136,7 @@ async def act(message, service, owner, draft, action):
     STAGE.set("save_product_edit" if action == "save" else "cancel_product_edit")
     if action == "save":
         await message.answer("Сохраняю изменения…")
-        draft = await service.save(owner, draft)
+        draft = await service.save(owner, draft, message.bot)
     elif action == "cancel":
         draft = await service.cancel(owner, draft)
     else:
