@@ -376,8 +376,8 @@ def ask_llm_manager(user_promt):
 # ---------------------------------------------------
 # ГЛАВНАЯ ФУНКЦИЯ
 # ---------------------------------------------------
-def normalize_corner_query(query, catalog):
-    """Количество сторон определяет форму; явная подкатегория имеет приоритет."""
+def normalize_dimension_query(query, catalog):
+    """Общая нормализация пары размеров с сохранением правил формы мебели."""
     query.pop("corner_size_mode", None)
     query.pop("exclude_corner", None)
     inferred = query.pop("inferred_subcategory", None)
@@ -400,9 +400,12 @@ def normalize_corner_query(query, catalog):
         return query
     category = str(query.get("category") or "").strip().casefold().replace("ё", "е")
     subcategory = str(query.get("sub_category") or query.get("subcategory") or "").strip().casefold()
+    is_corner = False
     if subcategory:
         if not re.search(r"\bуглов\w*\b|\bг[- ]образн\w*\b", subcategory):
-            return query
+            is_corner = False
+        else:
+            is_corner = True
     else:
         if len(fields) == 1:
             if category in ("кухня", "диван"):
@@ -420,11 +423,22 @@ def normalize_corner_query(query, catalog):
         corner = next((value for value in choices
                        if re.fullmatch(r"углов\w*|г[- ]образн\w*", str(value).strip(), re.I)), None)
         if corner is None:
-            return query
-        query["sub_category"] = corner
-        query["inferred_subcategory"] = corner
-    query["corner_size_mode"] = pair[2] if pair else "ranges"
+            is_corner = False
+        else:
+            query["sub_category"] = corner
+            query["inferred_subcategory"] = corner
+            is_corner = True
+    if is_corner:
+        query["corner_size_mode"] = pair[2] if pair else "ranges"
+    elif len(fields) == 2:
+        exact = set((layout or {}).get("exact_fields", ()))
+        query["corner_size_mode"] = pair[2] if pair else ("exact" if len(exact) == 2 else "ranges")
     return query
+
+
+def normalize_corner_query(query, catalog):
+    """Совместимость со старым именем; нормализует размеры всех категорий."""
+    return normalize_dimension_query(query, catalog)
 
 
 def parse_query(user_promt, *, allow_llm=True):
@@ -577,7 +591,7 @@ def parse_query(user_promt, *, allow_llm=True):
     result["mechanism"] = normalize_mechanism(result.get("mechanism"), result.get("category"))
     result["color"] = normalize_color_filter(result.get("color")) or None
     if not dimension_issues and "dimension_sides" in result:
-        normalize_corner_query(result, get_catalog())
+        normalize_dimension_query(result, get_catalog())
     print("🧠 РАСПОЗНАННЫЙ ЗАПРОС:")
     print(result)
 

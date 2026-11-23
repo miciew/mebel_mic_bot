@@ -2,7 +2,7 @@
 from api.errors import ApiError
 from api.schemas import Clarification, Interpretation, SearchResponse
 from services.dimensions import dimension_clarification
-from services.query_parser import normalize_corner_query
+from services.query_parser import normalize_dimension_query
 from services.unified_search import candidate_catalog, parse_search_request
 
 
@@ -52,7 +52,7 @@ def prepare_search(frame, q, policy, *, allow_llm=True, interpretation=None, cat
             ))
         elif len(categories) == 1:
             params["category"] = categories[0]
-    normalize_corner_query(params, frame)
+    normalize_dimension_query(params, frame)
     policy.check_query(params)
     sides = (params.get("dimension_sides") or {}).get("fields", ())
     if "углов" in str(params.get("sub_category", "")) and len(sides) == 1:

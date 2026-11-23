@@ -1,7 +1,7 @@
 """Translate explicitly named HTTP axes; shared services own dimension semantics."""
 from api.errors import ApiError
 from services.dimensions import parse_dimension_constraints
-from services.query_parser import normalize_corner_query
+from services.query_parser import normalize_dimension_query
 
 AXES = {"length_cm": "длина", "width_cm": "ширина", "height_cm": "высота", "depth_cm": "глубина"}
 DIMENSION_KEYS = {prefix + axis for axis in AXES for prefix in ("", "min_", "max_")}
@@ -19,7 +19,7 @@ def catalog_dimension_params(params, frame):
     if issues:
         raise ApiError(422, "VALIDATION_ERROR", "Проверьте границы размеров")
     params.update(dimensions)
-    normalize_corner_query(params, frame)
+    normalize_dimension_query(params, frame)
     sides = (params.get("dimension_sides") or {}).get("fields", ())
     # The shared filter deliberately postpones an unresolved pair without category.
     # HTTP catalog must request context instead of silently dropping both conditions.

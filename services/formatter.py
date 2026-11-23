@@ -267,7 +267,10 @@ def format_search_summary(query, count):
                 ) if part)
             return f"до {number(value)}" if value else "не указана"
         sides = f"{side('length_cm')} × {side('width_cm')}"
-        lines.append(f"• Стороны угла: {sides} см")
+        if re.search(r"\bуглов\w*\b|\bг[- ]образн\w*\b", str(query.get("sub_category") or ""), re.I):
+            lines.append(f"• Стороны угла: {sides} см")
+        else:
+            lines.append(f"• Размер: {sides} см")
 
     for field, label in (
         ("length_cm", "Длина"),

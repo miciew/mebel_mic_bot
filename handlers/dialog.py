@@ -51,7 +51,7 @@ from services.conversation import (
     restore_retry_context,
 )
 
-from services.query_parser import parse_query, find_alias, normalize_corner_query
+from services.query_parser import parse_query, find_alias, normalize_dimension_query
 from services.dictionaries import CATEGORY_ALIASES
 from services.price_input import parse_price_answer
 from services.mechanisms import normalize_mechanism
@@ -356,7 +356,7 @@ async def dialog(message: Message, *, parsed_override=None, preserve_query=False
 
         set_current_question(user_id, previous_field)
 
-        normalize_corner_query(session["query"], get_catalog())
+        normalize_dimension_query(session["query"], get_catalog())
         question = get_next_question(session["query"])
 
         if question:
@@ -528,13 +528,13 @@ async def dialog(message: Message, *, parsed_override=None, preserve_query=False
         )
         return
     search_stage("Подбираю товары…")
-    normalize_corner_query(query, catalog)
+    normalize_dimension_query(query, catalog)
     filtered_catalog = filter_for_question(catalog, query)
     if filtered_catalog.empty:
         await send_no_results(message)
         return
     if auto_select_subcategory(query, filtered_catalog):
-        normalize_corner_query(query, catalog)
+        normalize_dimension_query(query, catalog)
 
     # ==========================================
     # Следующий вопрос

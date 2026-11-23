@@ -9,7 +9,7 @@ from services.unified_search import candidate_catalog
 from services.dictionaries import DIMENSION_ORDER
 from services.dimensions import parse_dimension_constraints, dimension_clarification
 from services.formatter import format_search_summary
-from services.query_parser import normalize_corner_query
+from services.query_parser import normalize_dimension_query
 from services.search_settings import get_search_fields
 from services.mechanisms import normalize_mechanism
 from services.search_sorting import SORT_OPTIONS
@@ -120,7 +120,7 @@ def changed_query(query, field, value=None, *, catalog=None):
             if not params or re.search(r"\d", remaining):
                 raise ValueError("Не удалось распознать размеры. Например: «длина от 3 до 4 м, ширина до 2 м».")
             result.update(params)
-            normalize_corner_query(result, catalog)
+            normalize_dimension_query(result, catalog)
     elif field == "name" and value is not None:
         result["name"] = model_name(value)
         # Новая модель заменяет исходный выбор по артикулу или фотографии.

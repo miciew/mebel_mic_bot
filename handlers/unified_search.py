@@ -19,7 +19,7 @@ from services.conversation import (
 from services.dimensions import parse_dimension_constraints, dimension_clarification, resolve_dimension_clarification
 from services.formatter import format_search_summary
 from services.publication_media import split_text
-from services.query_parser import normalize_corner_query
+from services.query_parser import normalize_dimension_query
 from services.unified_search import parse_search_request, candidate_catalog, execute_search, SearchRequest
 from services.waiting import start_search_progress, search_stage, search_is_current
 
@@ -343,7 +343,7 @@ async def handle_text(message: Message, photo_search=None, *, text_override=None
         elif len(categories) > 1:
             await send_question(message, {"field": "category", "text": "Модель встречается в разных категориях. Какую мебель ищете?", "buttons": categories})
             return
-    normalize_corner_query(query, catalog)
+    normalize_dimension_query(query, catalog)
     if ("углов" in str(query.get("sub_category", "")) and query.get("dimension_sides")
             and len(query["dimension_sides"].get("fields", ())) == 1):
         field = "width_cm" if "length_cm" in query["dimension_sides"]["fields"] else "length_cm"

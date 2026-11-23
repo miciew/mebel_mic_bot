@@ -1,5 +1,7 @@
 
 
+import re
+
 import pandas as pd
 
 from services.cache import get_cache, set_cache
@@ -478,6 +480,46 @@ def _subcategory_match(value, query):
     return normalize(value) == normalize(query)
 
 
+def apply_size_pair_filter(result, params):
+    """Общий фильтр пары размеров для всех категорий; углы дополнительно фильтруются по форме."""
+    mode = params.get("corner_size_mode")
+    if mode not in ("exact", "max", "ranges") or result.empty:
+        return result
+    subcolumn = "Подкатегория" if "Подкатегория" in result.columns else "search_subcategory"
+    subcategory = str(params.get("sub_category") or "")
+    is_corner = bool(re.search(r"\bуглов\w*\b|\bг[- ]образн\w*\b", subcategory, re.I))
+    if is_corner:
+        if "Размер" not in result.columns or subcolumn not in result.columns:
+            return result.iloc[:0]
+        result = result.loc[result[subcolumn].apply(
+            lambda value: _subcategory_match(value, subcategory)
+        )]
+        if result.empty:
+            return result
+    if "Размер" not in result.columns:
+        return result.iloc[:0]
+
+    def fits(size):
+        length, width, _, _ = extract_dimensions(str(size) + " см")
+        if length <= 0 or width <= 0:
+            return False
+        layout = params.get("dimension_sides") or {"unordered": True}
+        if layout.get("unordered"):
+            length, width = max(length, width), min(length, width)
+        for field, value in (("length_cm", length), ("width_cm", width)):
+            minimum, maximum = params.get("min_" + field), params.get("max_" + field)
+            if maximum is None:
+                maximum = params.get(field) or None
+            if mode == "exact" or field in layout.get("exact_fields", ()):
+                minimum = maximum
+            if minimum is not None and value < float(minimum):
+                return False
+            if maximum is not None and value > float(maximum):
+                return False
+        return True
+    return result.loc[result["Размер"].apply(fits)]
+
+
 def apply_dimension_filters(result, params):
     """
     Единая фильтрация размеров.
@@ -495,34 +537,7 @@ def apply_dimension_filters(result, params):
             )]
     corner_mode = params.get("corner_size_mode")
     if corner_mode in ("exact", "max", "ranges"):
-        subcolumn = "Подкатегория" if "Подкатегория" in result.columns else "search_subcategory"
-        if "Размер" not in result.columns or subcolumn not in result.columns:
-            return result.iloc[:0]
-        result = result.loc[result[subcolumn].apply(
-            lambda value: _subcategory_match(value, params.get("sub_category") or "угловой")
-        )]
-        if result.empty:
-            return result
-        def fits(size):
-            length, width, _, _ = extract_dimensions(str(size) + " см")
-            if length <= 0 or width <= 0:
-                return False
-            layout = params.get("dimension_sides") or {"unordered": True}
-            if layout.get("unordered"):
-                length, width = max(length, width), min(length, width)
-            for field, value in (("length_cm", length), ("width_cm", width)):
-                minimum, maximum = params.get("min_" + field), params.get("max_" + field)
-                if maximum is None:
-                    maximum = params.get(field) or None
-                if corner_mode == "exact" or field in layout.get("exact_fields", ()):
-                    minimum = maximum
-                if minimum is not None and value < float(minimum):
-                    return False
-                if maximum is not None and value > float(maximum):
-                    return False
-            return True
-
-        result = result.loc[result["Размер"].apply(fits)]
+        result = apply_size_pair_filter(result, params)
 
     layout = params.get("dimension_sides") or {}
     side_count = len(layout.get("fields", ()))
