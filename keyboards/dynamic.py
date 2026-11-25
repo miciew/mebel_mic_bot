@@ -92,7 +92,7 @@ def product_callback_id(product_id):
     return value
 
 
-def product_action_rows(product_id, *, admin=False, favorite=False, personal=True):
+def product_action_rows(product_id, *, admin=False, favorite=False, personal=True, has_publication=False):
     token = product_callback_id(product_id)
     rows = []
     if personal:
@@ -103,8 +103,14 @@ def product_action_rows(product_id, *, admin=False, favorite=False, personal=Tru
         ])
         rows.append([InlineKeyboardButton(text="🔎 Похожие товары", callback_data=f"similar:open:{token}")])
     if admin and personal:
+        publication_buttons = []
+        if has_publication:
+            publication_buttons.append(InlineKeyboardButton(
+                text="🔗 Публикации в каналах", callback_data=f"pl:open:{token}"))
+        publication_buttons.append(InlineKeyboardButton(
+            text="🔗 Изменить ссылку на публикацию", callback_data=f"pl:add:{token}"))
         rows.extend([
-            [InlineKeyboardButton(text="🔗 Публикации в каналах", callback_data=f"pl:open:{token}")],
+            publication_buttons,
             [InlineKeyboardButton(text="📷 Добавить фото", callback_data=f"adm:media:{token}"),
              InlineKeyboardButton(text="🖼 Галерея", callback_data=f"adm:gallery:{token}")],
             [InlineKeyboardButton(text="✏️ Изменить товар", callback_data=f"adm:edit:{token}")],
@@ -115,8 +121,9 @@ def product_action_rows(product_id, *, admin=False, favorite=False, personal=Tru
 
 
 def product_keyboard(product_id, index=0, total=1, *, whatsapp_url, admin=False,
-                     favorite=False, personal=True, view="search"):
-    actions = product_action_rows(product_id, admin=admin, favorite=favorite, personal=personal)
+                     favorite=False, personal=True, view="search", has_publication=False):
+    actions = product_action_rows(product_id, admin=admin, favorite=favorite, personal=personal,
+                                  has_publication=has_publication)
     product_id = product_callback_id(product_id)
 
     return InlineKeyboardMarkup(

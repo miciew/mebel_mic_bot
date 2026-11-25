@@ -99,7 +99,7 @@ async def show_products(message, owner, browser, category_token, subcategory_tok
         [button("⬅️ Предыдущий", f"bc:page:{prefix}:{(index - 1) % count}"),
          button(f"{index + 1}/{count}", "ignore"),
          button("➡️ Следующий", f"bc:page:{prefix}:{(index + 1) % count}")],
-        *product_action_rows(get_product_id(product), **product_options(get_product_id(product), owner, personal=True)),
+        *product_action_rows(get_product_id(product), **product_options(get_product_id(product), owner, personal=True, product=product)),
         *back_rows(browser, category_token),
     ])
     await send_product(message, product, index, count, user_id=owner, keyboard=keyboard, track_search=False)
@@ -118,7 +118,7 @@ async def show_details(message, owner, browser, category_token, subcategory_toke
         await message.answer("Не удалось показать некоторые фото или видео. Описание показано ниже.")
     keyboard = markup([
         [InlineKeyboardButton(text="❤️ Оформить заказ", url=product_whatsapp_url(product))],
-        *product_action_rows(get_product_id(product), **product_options(get_product_id(product), owner, personal=True)),
+        *product_action_rows(get_product_id(product), **product_options(get_product_id(product), owner, personal=True, product=product)),
         [button("↩️ Вернуться к товарам", f"bc:page:{category_token}:{subcategory_token}:{index}")],
         *back_rows(browser, category_token),
     ])

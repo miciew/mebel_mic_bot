@@ -82,7 +82,7 @@ async def show_favorites(message, owner, index=0):
                              "Он останется в списке, пока вы сами его не уберёте.", parse_mode=None,
                              reply_markup=unavailable_keyboard(identifier, index, len(identifiers)))
         return
-    options = product_options(get_product_id(product), owner, personal=True)
+    options = product_options(get_product_id(product), owner, personal=True, product=product)
     options["favorite"] = True
     markup = product_keyboard(get_product_id(product), index, len(identifiers),
                               whatsapp_url=product_whatsapp_url(product), view="favorites", **options)
@@ -234,7 +234,7 @@ async def favorites_action(callback: CallbackQuery, favorite_notifier=None):
             await message.answer("Не удалось показать некоторые фото или видео. Описание показано ниже.")
         markup = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="❤️ Оформить заказ", url=product_whatsapp_url(product))],
-            *product_action_rows(get_product_id(product), **product_options(get_product_id(product), owner, personal=True)),
+            *product_action_rows(get_product_id(product), **product_options(get_product_id(product), owner, personal=True, product=product)),
             [InlineKeyboardButton(text="↩️ Вернуться в избранное", callback_data="fav:list")],
         ])
         await send_card_text(message, format_product_details(product, viewer_id=owner), reply_markup=markup)

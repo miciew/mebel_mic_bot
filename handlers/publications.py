@@ -1,7 +1,7 @@
 """Команды публикации перехватываются до общего обработчика диалога."""
 import asyncio
 from aiogram import Router, F
-from aiogram.filters import Command
+from aiogram.filters import Command, BaseFilter
 from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
 from config import is_admin
@@ -14,10 +14,18 @@ from keyboards.dynamic import product_callback_id
 router = Router()
 
 
-def publication_keyboard(identifier, return_markup=None):
+class PendingPublicationLink(BaseFilter):
+    async def __call__(self, message: Message, channel_publisher: ChannelPublisher):
+        return bool(message.from_user and channel_publisher.store.publication_link_edit(message.from_user.id))
+
+
+def publication_keyboard(identifier, return_markup=None, *, product=None):
     token = product_callback_id(identifier)
     rows = [[InlineKeyboardButton(text="📢 Опубликовать обновлённый альбом", callback_data=f"repub:open:{token}")],
             [InlineKeyboardButton(text="🔗 Публикации в каналах", callback_data=f"pl:open:{token}")]]
+    if not publication_links((product or {}).get(PUBLICATION_LINK)):
+        rows = [row for row in rows if not any(button.callback_data == f"pl:open:{token}" for button in row)]
+    rows.append([InlineKeyboardButton(text="🔗 Изменить ссылку на публикацию", callback_data=f"pl:add:{token}")])
     if return_markup:
         rows.extend(return_markup.inline_keyboard)
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -93,6 +101,12 @@ async def publication_links_callback(callback: CallbackQuery, channel_publisher:
                     identifier = await callback_identifier(channel_publisher, parts[2])
                     await show_publication_links(message, channel_publisher, owner, identifier)
                     return
+                if len(parts) == 3 and parts[1] == "add":
+                    identifier = await callback_identifier(channel_publisher, parts[2])
+                    channel_publisher.store.create_publication_link_edit(owner, identifier)
+                    await message.answer(f"Пришлите ссылку на публикацию товара #{identifier}. "
+                                         "Принимаются ссылки вида https://t.me/канал/123.", parse_mode=None)
+                    return
                 if len(parts) != 4 or parts[1] not in ("remove", "page"):
                     raise ValueError("Неизвестное действие со ссылкой")
                 view = channel_publisher.store.link_view(parts[2], owner)
@@ -107,6 +121,38 @@ async def publication_links_callback(callback: CallbackQuery, channel_publisher:
                     await message.answer("Ссылка удалена из поля таблицы. Публикация в канале не удалялась.")
                     index //= 10
                 await show_publication_links(message, channel_publisher, owner, view["identifier"], index)
+    except Exception as error:
+        await message.answer(channel_publisher._reason(error), parse_mode=None)
+
+
+@router.message(F.text, PendingPublicationLink())
+async def add_publication_link(message: Message, channel_publisher: ChannelPublisher):
+    owner = message.from_user.id if message.from_user else None
+    pending = channel_publisher.store.publication_link_edit(owner) if owner else None
+    if not pending:
+        return
+    if not allowed(owner, message):
+        channel_publisher.store.finish_publication_link_edit(owner, pending["token"])
+        await message.answer("Доступно только администратору в личном чате.")
+        return
+    link = (message.text or "").strip()
+    if link.casefold() in ("/cancel", "отмена"):
+        channel_publisher.store.finish_publication_link_edit(owner, pending["token"])
+        await message.answer("Добавление ссылки отменено.")
+        return
+    if not valid_publication_link(link):
+        await message.answer("Ссылка не распознана. Пришлите ссылку на публикацию в формате "
+                             "https://t.me/канал/123 или отправьте /cancel.")
+        return
+    try:
+        added = await asyncio.to_thread(
+            channel_publisher.sheets.add_publication_link, pending["product_id"], link,
+        )
+        channel_publisher.store.finish_publication_link_edit(owner, pending["token"])
+        if added:
+            await message.answer(f"Ссылка на публикацию товара #{pending['product_id']} добавлена в таблицу.")
+        else:
+            await message.answer("Эта ссылка уже записана для товара.")
     except Exception as error:
         await message.answer(channel_publisher._reason(error), parse_mode=None)
 

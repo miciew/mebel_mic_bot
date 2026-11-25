@@ -224,7 +224,7 @@ async def show_public(message, viewer, store, token, index=0, *, details=False):
                              parse_mode=None, reply_markup=markup(back))
         return
     identifier = get_product_id(product)
-    options = product_options(identifier, viewer, personal=True)
+    options = product_options(identifier, viewer, personal=True, product=product)
     if details:
         failed = await send_detail_media(message, product)
         if failed:

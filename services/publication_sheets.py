@@ -236,6 +236,37 @@ class PublicationSheets:
                 self._request("POST", "/values:batchUpdate", json={"valueInputOption": "RAW", "data": data})
             return status in ("опубликовать", "опубликовано")
 
+    def add_publication_link(self, identifier, link):
+        """Add a validated publication URL without changing the product status."""
+        if not valid_publication_link(link):
+            raise ValueError("Некорректная ссылка на публикацию")
+        with self.lock:
+            values = self._values(self._catalog_title())
+            products = records(values)
+            headers = [str(value).strip() for value in values[0]]
+            if PUBLICATION_LINK not in headers:
+                raise ValueError(f"В листе товаров нужна колонка «{PUBLICATION_LINK}»")
+            positions = [i for i, product in enumerate(products, 2) if product_id(product) == identifier]
+            if len(positions) != 1:
+                raise ValueError(f"ID #{identifier}: товар отсутствует или ID повторяется")
+            row = positions[0]
+            current = products[row - 2]
+            links = publication_links(current.get(PUBLICATION_LINK))
+            updated = list(dict.fromkeys([*links, link]))
+            if updated == links:
+                return False
+            number = headers.index(PUBLICATION_LINK) + 1
+            column = ""
+            while number:
+                number, digit = divmod(number - 1, 26)
+                column = chr(65 + digit) + column
+            target = f"{self._range(self._catalog_title())}!{column}{row}"
+            self._request("POST", "/values:batchUpdate", json={
+                "valueInputOption": "RAW",
+                "data": [{"range": target, "values": [["\n".join(updated)]]}],
+            })
+            return True
+
     def remove_publication_link(self, identifier, link):
         """Удаляем выбранное значение, а не строку по устаревшему индексу."""
         with self.lock:

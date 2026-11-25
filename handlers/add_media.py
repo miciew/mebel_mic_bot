@@ -46,7 +46,8 @@ async def show(message, draft):
             text += "\nКаталог обновится при следующем автоматическом обновлении."
         from handlers.publications import publication_keyboard
         await message.answer(text, parse_mode=None,
-                             reply_markup=publication_keyboard(draft["identifier"], return_keyboard(draft)))
+                             reply_markup=publication_keyboard(draft["identifier"], return_keyboard(draft),
+                                                               product=draft.get("product")))
         return
     if draft["stage"] == "cancelled":
         text = "Добавление медиа отменено."

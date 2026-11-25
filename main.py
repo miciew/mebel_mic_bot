@@ -216,7 +216,7 @@ async def main():
     dp["order_workflow"] = OrderWorkflow(
         OrderService(dp["customer_workflow"].customers, OrderCatalog(get_catalog)), admin_workflows,
     ) if crm_repository else None
-    admin_guard = AdminWorkflowMiddleware(admin_workflows)
+    admin_guard = AdminWorkflowMiddleware(admin_workflows, publication_store=publisher.store)
     voice_transcriber = VoiceTranscriber.from_config()
     dp["voice_transcriber"] = voice_transcriber
     voice_contexts = VoiceContexts()

@@ -69,8 +69,9 @@ def repeat_entry(message, workflow, requested):
 
 
 class AdminWorkflowMiddleware(BaseMiddleware):
-    def __init__(self, service):
+    def __init__(self, service, publication_store=None):
         self.service = service
+        self.publication_store = publication_store
 
     @staticmethod
     async def deny(event, text):
@@ -219,6 +220,9 @@ class AdminWorkflowMiddleware(BaseMiddleware):
             if (len(active) != 1 or not (active[0].legacy or customer_input) or text in RESERVED_CLIENT or text in SECTIONS
                     or cmd and cmd not in (("/cancel", "/done") if customer_input else (*ENTRY_COMMANDS, "/cancel", "/done"))):
                 return await admin_mode.pending(message, owner, self.service)
+            return await handler(event, data)
+        if (isinstance(event, Message) and self.publication_store is not None
+                and self.publication_store.publication_link_edit(owner)):
             return await handler(event, data)
         if text in SECTIONS or cmd in ADMIN_COMMANDS:
             return await handler(event, data)

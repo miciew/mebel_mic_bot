@@ -45,6 +45,10 @@ class PublicationStore:
                 CREATE TABLE IF NOT EXISTS publication_link_views (
                     token TEXT PRIMARY KEY, payload TEXT NOT NULL, expires REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS publication_link_edits (
+                    owner_id INTEGER PRIMARY KEY, product_id TEXT NOT NULL,
+                    token TEXT NOT NULL UNIQUE, expires REAL NOT NULL
+                );
             """)
             if "sent_at" not in {row[1] for row in db.execute("PRAGMA table_info(steps)")}:
                 db.execute("ALTER TABLE steps ADD COLUMN sent_at TEXT")
@@ -181,6 +185,26 @@ class PublicationStore:
             if row is None or json.loads(row[0])["owner"] != owner:
                 raise ValueError("Список ссылок устарел или принадлежит другому администратору. Откройте его заново.")
             return json.loads(row[0])
+
+    def create_publication_link_edit(self, owner, identifier):
+        token = uuid.uuid4().hex
+        with self.connect() as db:
+            db.execute("INSERT INTO publication_link_edits(owner_id,product_id,token,expires) VALUES (?,?,?,?) "
+                       "ON CONFLICT(owner_id) DO UPDATE SET product_id=excluded.product_id, "
+                       "token=excluded.token, expires=excluded.expires",
+                       (owner, identifier, token, time.time() + 900))
+        return token
+
+    def publication_link_edit(self, owner):
+        with self.connect() as db:
+            row = db.execute("SELECT product_id,token FROM publication_link_edits "
+                             "WHERE owner_id=? AND expires>?", (owner, time.time())).fetchone()
+            return dict(row) if row else None
+
+    def finish_publication_link_edit(self, owner, token):
+        with self.connect() as db:
+            return db.execute("DELETE FROM publication_link_edits WHERE owner_id=? AND token=?",
+                              (owner, token)).rowcount == 1
 
     def step(self, identifier, channel, index):
         with self.connect() as db:

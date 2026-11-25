@@ -855,7 +855,7 @@ def product_whatsapp_url(product):
     return f"https://wa.me/{phone}?text={quote(whatsapp_text, safe='')}"
 
 
-def product_options(product_id, user_id, *, personal):
+def product_options(product_id, user_id, *, personal, product=None):
     favorite = False
     store = get_favorites_store()
     if personal and store is not None:
@@ -863,7 +863,10 @@ def product_options(product_id, user_id, *, personal):
             favorite = store.contains(user_id, product_id)
         except sqlite3.Error:
             logging.getLogger(__name__).exception("Favorites state read failed")
-    return {"admin": personal and is_admin(user_id), "favorite": favorite, "personal": personal}
+    from services.publication_sheets import PUBLICATION_LINK, publication_links
+    has_publication = bool(product and publication_links(product.get(PUBLICATION_LINK)))
+    return {"admin": personal and is_admin(user_id), "favorite": favorite, "personal": personal,
+            "has_publication": has_publication}
 
 
 async def send_product(
@@ -907,7 +910,7 @@ async def send_product(
         index=index,
         total=total,
         whatsapp_url=product_whatsapp_url(product),
-        **product_options(product_id, user_id, personal=target.chat.type == "private"),
+        **product_options(product_id, user_id, personal=target.chat.type == "private", product=product),
     )
     if search_card:
         from services.product_similar import return_button
@@ -1074,7 +1077,7 @@ async def product_details(
                 )
             ],
             *product_action_rows(get_product_id(product), **product_options(
-                get_product_id(product), user_id, personal=callback.message.chat.type == "private")),
+                get_product_id(product), user_id, personal=callback.message.chat.type == "private", product=product)),
             [
                 InlineKeyboardButton(
                     text="↩️ Вернуться к товарам",
