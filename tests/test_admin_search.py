@@ -185,7 +185,7 @@ class AdminSearchTests(unittest.IsolatedAsyncioTestCase):
     def assert_admin_search_menu(self):
         labels = sum(self.reply_keyboard(), [])
         self.assertIn(ADMIN, labels)
-        self.assertNotIn(FAVORITES, labels)
+        self.assertIn(FAVORITES, labels)
         self.assertNotIn("🏠 Главное меню", labels)
         self.assertEqual(self.mode(), "admin")
 
@@ -231,7 +231,7 @@ class AdminSearchTests(unittest.IsolatedAsyncioTestCase):
         await self.press("product:menu", user=ADMIN_ID, message=self.messages[-1])
         self.assertEqual(self.messages[-1].text, ADMIN_TITLE)
         self.assertEqual(self.mode(), "admin")
-        self.assertNotIn(FAVORITES, sum(self.reply_keyboard(), []))
+        self.assertIn(FAVORITES, sum(self.reply_keyboard(), []))
 
     async def test_dimension_refinement_preserves_admin_search_mode(self):
         await self.open_search()

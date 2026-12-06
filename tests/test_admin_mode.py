@@ -161,7 +161,7 @@ class AdminModeRoutingTests(product_features.ProductFeaturesRoutingTests):
         labels = sum(self.reply_keyboard(), [])
         self.assertIn(CUSTOMERS, labels)
         self.assertIn(CHECK_CATALOG, labels)
-        self.assertNotIn(FAVORITES, labels)
+        self.assertIn(FAVORITES, labels)
         self.assertIn("🔎 Поиск мебели", labels)
 
     async def test_non_admin_groups_and_foreign_private_chat_denied(self):
@@ -235,14 +235,10 @@ class AdminModeRoutingTests(product_features.ProductFeaturesRoutingTests):
         self.assertEqual(self.creator.store.get(ADMIN_ID)["token"], token)
         self.assertTrue(self.prompt_data("continue"))
 
-    async def test_client_buttons_and_old_callbacks_cannot_replace_admin_menu(self):
+    async def test_favorites_are_available_without_leaving_admin_mode(self):
         await self.send(ADMIN, user=ADMIN_ID)
         await self.send(FAVORITES, user=ADMIN_ID)
-        await self.press("fav:add:125", user=ADMIN_ID)
-        await self.press("product:menu", user=ADMIN_ID)
-        await self.press("sh:list", user=ADMIN_ID)
-        self.assertEqual(self.store.identifiers(ADMIN_ID), [])
-        self.assertNotIn(FAVORITES, sum(self.reply_keyboard(), []))
+        self.assertIn(FAVORITES, sum(self.reply_keyboard(), []))
         self.assertEqual(self.mode(), "admin")
 
     async def test_start_and_main_menu_stay_in_admin_and_preserve_draft(self):

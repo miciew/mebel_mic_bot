@@ -6,7 +6,7 @@ from aiogram.types import InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMar
 
 from config import ITEM_MENU_CATALOG, ITEM_MENU_SEARCH
 from keyboards.admin_menu import admin_menu
-from keyboards.main_menu import ADMIN, FAVORITES
+from keyboards.main_menu import ADMIN
 
 # Область ограничена конкретной обработкой, пользователем и чатом. Фоновые
 # уведомления и параллельные клиентские запросы не получают административный UI.
@@ -21,7 +21,7 @@ def search_markup(markup):
         rows = []
         for row in markup.keyboard:
             buttons = [KeyboardButton(text=ADMIN) if button.text == "🏠 Главное меню" else button
-                       for button in row if button.text != FAVORITES]
+                       for button in row]
             if buttons:
                 rows.append(buttons)
         if not any(button.text == ADMIN for row in rows for button in row):
@@ -33,8 +33,6 @@ def search_markup(markup):
             buttons = []
             for button in row:
                 callback = button.callback_data or ""
-                if callback.startswith("fav:"):
-                    continue
                 if callback == "product:menu":
                     button = button.model_copy(update={"text": "◀️ Админка", "callback_data": "am:home"})
                 buttons.append(button)

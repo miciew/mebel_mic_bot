@@ -1,6 +1,6 @@
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
-from .main_menu import CHECK_CATALOG, DIAGNOSTICS
+from .main_menu import CHECK_CATALOG, DIAGNOSTICS, FAVORITES
 from config import ITEM_MENU_SEARCH
 
 NEW_ORDER = "➕ Новый заказ"
@@ -20,6 +20,7 @@ admin_menu = ReplyKeyboardMarkup(keyboard=[
     [KeyboardButton(text=CUSTOMERS), KeyboardButton(text=ORDERS)],
     [KeyboardButton(text=UNAVAILABLE[PAYMENTS]), KeyboardButton(text=UNAVAILABLE[OVERDUE])],
     [KeyboardButton(text=UNAVAILABLE[DELIVERY])],
+    [KeyboardButton(text=FAVORITES)],
     [KeyboardButton(text=CHECK_CATALOG), KeyboardButton(text=DIAGNOSTICS)],
     [KeyboardButton(text=EXIT_ADMIN)],
 ], resize_keyboard=True, is_persistent=True, input_field_placeholder="Выберите действие в админке")
