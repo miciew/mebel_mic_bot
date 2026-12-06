@@ -17,7 +17,18 @@ from services.name_search import factory_matches, normalize_name
 from services.search_sorting import sort_search_products, SORT_OPTIONS
 
 
+def _has_excluded_model(value, excluded_models):
+    actual = f" {normalize_name(value)} "
+    return any(f" {normalize_name(model)} " in actual for model in excluded_models)
+
+
 def apply_named_filters(frame, params):
+    if params.get("exclude_models"):
+        if "Название" not in frame.columns:
+            return frame.iloc[:0]
+        frame = frame.loc[~frame["Название"].apply(
+            lambda value: _has_excluded_model(value, params["exclude_models"])
+        )]
     if params.get("factory"):
         frame = frame.loc[[factory_matches(product, params["factory"]) for product in frame.to_dict("records")]]
     for key, column in (("style", "Стиль"), ("room", "Комната")):
@@ -293,6 +304,9 @@ def get_next_question(query):
         ):
             continue
 
+        if query_field == "color" and query.get("exclude_colors"):
+            continue
+
         if query.get(query_field) not in (
             None,
             ""
@@ -431,6 +445,11 @@ def _text_match(value, query):
     # return value_words == query_words
 
     return all(word in value for word in query.split())
+
+
+def _has_excluded_color(value, excluded_colors):
+    colors = [normalize_colors(item) for item in str(value or "").split(",")]
+    return any(_text_match(color, excluded) for color in colors for excluded in excluded_colors)
 
 
 def _subcategory_match(value, query):
@@ -677,6 +696,13 @@ def filter_products(df, params):
                 )
             ]
 
+    if params.get("exclude_colors"):
+        color_column = next((column for column in ("Цвет", "search_color") if column in result.columns), None)
+        if color_column:
+            result = result.loc[~result[color_column].apply(
+                lambda value: _has_excluded_color(value, params["exclude_colors"])
+            )]
+
     if result.empty:
         return result
 
@@ -837,6 +863,13 @@ def filter_for_question(df, params):
                     lambda x: _text_match(normalize_colors(x), normalize_colors(params["color"]))
                 )
             ]
+
+    if params.get("exclude_colors"):
+        color_column = next((column for column in ("Цвет", "search_color") if column in result.columns), None)
+        if color_column:
+            result = result.loc[~result[color_column].apply(
+                lambda value: _has_excluded_color(value, params["exclude_colors"])
+            )]
 
     # Материал
     if params.get("material"):

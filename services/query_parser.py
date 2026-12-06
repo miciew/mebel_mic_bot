@@ -62,6 +62,8 @@ def find_color(text):
         return normalize_colors(value).replace("ё", "е")
 
     text = normalize(text)
+    for start, end, _ in _excluded_color_matches(text):
+        text = text[:start] + (" " * (end - start)) + text[end:]
     if normalize_color_filter(text) == ANY_COLOR:
         return ANY_COLOR
     catalog = get_catalog()
@@ -88,6 +90,58 @@ def find_color(text):
     if re.search(r"(?<!\w)(?:любой\s+цвет|цвет\s+любой)(?!\w)", text):
         return ANY_COLOR
     return None
+
+
+def _excluded_color_matches(text):
+    normalized_text = normalize_colors(text).replace("ё", "е")
+    catalog = get_catalog()
+    candidates = {normalize_colors(alias).replace("ё", "е"): normalize_colors(value).replace("ё", "е")
+                  for alias, value in COLOR_ALIASES.items()}
+    if catalog is not None and not catalog.empty and "Цвет" in catalog.columns:
+        for value in catalog["Цвет"].dropna().astype(str):
+            for color in (value, *value.split(",")):
+                color = normalize_colors(color).replace("ё", "е")
+                if color:
+                    candidates.setdefault(color, color)
+
+    alternatives = "|".join(
+        r"[\W_]+".join(re.escape(part) for part in name.split())
+        for name in sorted(candidates, key=len, reverse=True)
+    )
+    color_pattern = re.compile(rf"(?<!\w)(?P<color>{alternatives})(?!\w)", re.I)
+    marker_pattern = re.compile(r"(?<!\w)(?:не|кроме)\s+", re.I)
+    separator_pattern = re.compile(r"\s*(?:,|и)\s*", re.I)
+
+    found = []
+    for marker in marker_pattern.finditer(normalized_text):
+        first = color_pattern.match(normalized_text, marker.end())
+        if first is None:
+            continue
+        matches = [first]
+        end = first.end()
+        while separator := separator_pattern.match(normalized_text, end):
+            next_color = color_pattern.match(normalized_text, separator.end())
+            if next_color is None:
+                break
+            matches.append(next_color)
+            end = next_color.end()
+        if any(marker.start() < previous_end and end > previous_start
+               for previous_start, previous_end, _ in found):
+            continue
+        for color_match in matches:
+            alias = normalize_colors(color_match.group("color")).replace("ё", "е")
+            canonical = candidates.get(alias, alias)
+            found.append((marker.start(), end, canonical))
+    return found
+
+
+def find_excluded_colors(text):
+    """Извлекает цвета, перед которыми в запросе стоят «не» или «кроме»."""
+    found = []
+    for _, _, color in _excluded_color_matches(text):
+        if color not in found:
+            found.append(color)
+    return found
 
 
 def find_subcategory(text, category):
@@ -483,6 +537,7 @@ def parse_query(user_promt, *, allow_llm=True):
     # ---------------------------------------------------
 
     color = find_color(user_promt)
+    excluded_colors = find_excluded_colors(user_promt)
 
     # ---------------------------------------------------
     # Материал
@@ -501,6 +556,7 @@ def parse_query(user_promt, *, allow_llm=True):
         "category": category,
         "sub_category": sub_category,
         "color": color,
+        "exclude_colors": excluded_colors,
         "material": material,
         "mechanism": extract_mechanism(user_promt, category),
         "style": None,
@@ -558,6 +614,8 @@ def parse_query(user_promt, *, allow_llm=True):
 
             if key == "colors":
                 key = "color"
+            if key == "color" and result.get("exclude_colors"):
+                continue
             key = {"price_min": "min_price", "price_max": "max_price"}.get(key, key)
             if key == "mechanism":
                 if isinstance(value, str) and result[key] in (None, "", WITH_MECHANISM):

@@ -75,6 +75,18 @@ async def offer_refinement(message, owner=None):
         labels.setdefault(field, ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else value or "любое")
     rows = [[button(f"{FIELDS[field]}: {str(labels[field])[:48]}", state, f"open:{field}") for field in fields]
             for fields in panel_fields()]
+    excluded_colors = query.get("exclude_colors", [])
+    if isinstance(excluded_colors, str):
+        excluded_colors = [excluded_colors]
+    if excluded_colors:
+        summary = ", ".join(str(color) for color in excluded_colors if color)
+        rows.append([button(f"🚫 Исключённые цвета: {summary}"[:100], state, "open_excluded")])
+    excluded_models = query.get("exclude_models", [])
+    if isinstance(excluded_models, str):
+        excluded_models = [excluded_models]
+    if excluded_models:
+        summary = ", ".join(str(model) for model in excluded_models if model)
+        rows.append([button(f"🚫 Исключённые модели: {summary}"[:100], state, "open_excluded_models")])
     rows.extend([
         [button(("📉 " if order == "price_asc" else "📈 ") + label
                 + (" ✓" if query.get("sort") == order else ""), state, f"sort:{order}")
@@ -85,6 +97,40 @@ async def offer_refinement(message, owner=None):
     ])
     await message.answer("⚙️ Изменение поиска\nВыберите условие, которое хотите изменить. "
                          "Остальные условия сохраняются.", parse_mode=None, reply_markup=markup(rows))
+
+
+async def show_excluded_colors(message, owner):
+    session = get_session(owner)
+    colors = session["query"].get("exclude_colors", [])
+    if isinstance(colors, str):
+        colors = [colors]
+    colors = list(dict.fromkeys(color for color in colors if color))
+    if not colors:
+        raise ValueError("Исключённых цветов больше нет. Откройте панель изменения поиска заново.")
+    state = fresh_state(session)
+    state["field"], state["choices"] = "exclude_colors", colors
+    rows = [[button(f"Убрать: {color}"[:100], state, f"drop_exclude:{index}")]
+            for index, color in enumerate(colors)]
+    rows.append([button("↩️ К условиям поиска", state, "home")])
+    await message.answer("🚫 Исключённые цвета\nНажмите цвет, чтобы убрать только его. Остальные условия сохранятся.",
+                         parse_mode=None, reply_markup=markup(rows))
+
+
+async def show_excluded_models(message, owner):
+    session = get_session(owner)
+    models = session["query"].get("exclude_models", [])
+    if isinstance(models, str):
+        models = [models]
+    models = list(dict.fromkeys(model for model in models if model))
+    if not models:
+        raise ValueError("Исключённых моделей больше нет. Откройте панель изменения поиска заново.")
+    state = fresh_state(session)
+    state["field"], state["choices"] = "exclude_models", models
+    rows = [[button(f"Убрать: {model}"[:100], state, f"drop_exclude_model:{index}")]
+            for index, model in enumerate(models)]
+    rows.append([button("↩️ К условиям поиска", state, "home")])
+    await message.answer("🚫 Исключённые модели\nНажмите модель, чтобы убрать только её. Остальные условия сохранятся.",
+                         parse_mode=None, reply_markup=markup(rows))
 
 
 async def show_options(message, owner, field, page=0):
@@ -334,6 +380,32 @@ async def refine_callback(callback: CallbackQuery, photo_search=None):
         state = current_state(session, parts[1])
         if action == "home" and len(parts) == 3:
             await offer_refinement(message, owner)
+        elif action == "open_excluded" and len(parts) == 3:
+            await show_excluded_colors(message, owner)
+        elif action == "open_excluded_models" and len(parts) == 3:
+            await show_excluded_models(message, owner)
+        elif action == "drop_exclude" and len(parts) == 4:
+            index = int(parts[3])
+            choices = state.get("choices", [])
+            active_exclusions = session["query"].get("exclude_colors", [])
+            if isinstance(active_exclusions, str):
+                active_exclusions = [active_exclusions]
+            if (state.get("field") != "exclude_colors" or not 0 <= index < len(choices)
+                    or choices[index] not in active_exclusions):
+                raise ValueError("Исключение устарело. Откройте список цветов заново.")
+            query = changed_query(session["query"], "exclude_color", choices[index])
+            await apply_refinement(message, owner, query, photo_search)
+        elif action == "drop_exclude_model" and len(parts) == 4:
+            index = int(parts[3])
+            choices = state.get("choices", [])
+            active_exclusions = session["query"].get("exclude_models", [])
+            if isinstance(active_exclusions, str):
+                active_exclusions = [active_exclusions]
+            if (state.get("field") != "exclude_models" or not 0 <= index < len(choices)
+                    or choices[index] not in active_exclusions):
+                raise ValueError("Исключение устарело. Откройте список моделей заново.")
+            query = changed_query(session["query"], "exclude_model", choices[index])
+            await apply_refinement(message, owner, query, photo_search)
         elif action in ("open", "page") and len(parts) == (4 if action == "open" else 5):
             await show_options(message, owner, parts[3], int(parts[4]) if action == "page" else 0)
         elif action == "custom" and len(parts) == 3:

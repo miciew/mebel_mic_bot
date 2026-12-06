@@ -229,6 +229,16 @@ def format_search_summary(query, count):
             value = ", ".join(str(item) for item in value if item)
         if value:
             lines.append(f"• {label}: {value}")
+    excluded_colors = query.get("exclude_colors")
+    if isinstance(excluded_colors, str):
+        excluded_colors = [excluded_colors]
+    if excluded_colors:
+        lines.append("• Исключить цвет: " + ", ".join(str(item) for item in excluded_colors if item))
+    excluded_models = query.get("exclude_models")
+    if isinstance(excluded_models, str):
+        excluded_models = [excluded_models]
+    if excluded_models:
+        lines.append("• Исключить модель: " + ", ".join(str(item) for item in excluded_models if item))
     if query.get("exclude_corner") and not query.get("sub_category"):
         lines.append("• Тип: не угловой")
     if query.get("availability") in ("Да", "Нет"):

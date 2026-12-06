@@ -98,10 +98,38 @@ def facet_options(catalog, query, field):
 
 
 def changed_query(query, field, value=None, *, catalog=None):
+    if field == "exclude_color":
+        result = deepcopy(query)
+        current = result.get("exclude_colors", [])
+        if isinstance(current, str):
+            current = [current]
+        updated = [color for color in current if color != value]
+        if len(updated) == len(current):
+            raise ValueError("Это исключение уже снято. Откройте панель изменения поиска заново.")
+        if updated:
+            result["exclude_colors"] = updated
+        else:
+            result.pop("exclude_colors", None)
+        return result
+    if field == "exclude_model":
+        result = deepcopy(query)
+        current = result.get("exclude_models", [])
+        if isinstance(current, str):
+            current = [current]
+        updated = [model for model in current if model != value]
+        if len(updated) == len(current):
+            raise ValueError("Это исключение уже снято. Откройте панель изменения поиска заново.")
+        if updated:
+            result["exclude_models"] = updated
+        else:
+            result.pop("exclude_models", None)
+        return result
     if field == "reset":
         result = deepcopy(query)
         for key in ("sub_category", "color", "budget", "availability"):
             result = without(result, key)
+        result.pop("exclude_colors", None)
+        result.pop("exclude_models", None)
         return result
     if field not in KEYS:
         raise ValueError("Неизвестный фильтр")

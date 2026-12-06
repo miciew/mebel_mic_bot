@@ -9,7 +9,7 @@ from services.dimensions import parse_dimension_constraints
 from services.id_search import search_by_ids
 from services.name_search import normalize_name, search_by_name, factory_aliases, factory_mentions, factory_conditions, _aliases, _mentions
 from services.search_fields import extract_search_fields, mask_search_fields
-from services.query_parser import parse_query
+from services.query_parser import find_excluded_colors, parse_query
 from services.search import filter_products, sort_products
 from services.card_settings import get_search_limit
 from services.colors import ANY_COLOR, normalize_color_filter
@@ -43,6 +43,26 @@ def visible_catalog(catalog):
 
 def _contains(text, phrase):
     return bool(phrase and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text))
+
+
+def _extract_excluded_models(text, model_names):
+    """Находит известные модели после явных маркеров отрицания и маскирует их из запроса."""
+    markers = re.compile(r"(?<!\w)(?:кроме\s+модели|не\s+модель)\s+", re.I)
+    masked = list(text)
+    excluded = []
+    spans = []
+    for marker in markers.finditer(text):
+        for name in sorted(model_names, key=lambda value: (-len(value.split()), -len(value))):
+            pattern = r"[\W_]+".join(re.escape(word) for word in name.split())
+            match = re.match(rf"{pattern}(?!\w)", text[marker.end():], re.I)
+            if not match:
+                continue
+            end = marker.end() + match.end()
+            excluded.append(name)
+            spans.append((marker.start(), end))
+            masked[marker.start():end] = " " * (end - marker.start())
+            break
+    return list(dict.fromkeys(excluded)), "".join(masked), spans
 
 
 def _model_names(catalog):
@@ -185,6 +205,7 @@ def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=Fa
     factories = factory_aliases(catalog)
     categories, subcategories = _aliases(catalog)
     model_names = _model_names(catalog)
+    excluded_models, text, excluded_model_spans = _extract_excluded_models(text, model_names)
     trailing = model_names | set(categories) | set(subcategories) | set(COLOR_ALIASES) | set(MATERIAL_ALIASES) | {"до", "от"}
     fields = extract_search_fields(text, origin_aliases=factories, trailing_aliases=trailing)
     for item in fields:
@@ -212,6 +233,8 @@ def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=Fa
     # Позиции ошибочных размеров относятся к исходному сообщению. Ничего не
     # переносим в конец строки и не меняем её длину при очистке обозначений.
     attribute_text = mask_search_fields(original_text, [item for item in fields if item.key in ("name", "factory")])
+    for start, end in excluded_model_spans:
+        attribute_text = attribute_text[:start] + (" " * (end - start)) + attribute_text[end:]
     if name and not ambiguous and not explicit_name:
         attribute_text = re.sub(rf"(?<!\w){pattern}(?!\w)", lambda match: " " * len(match.group()),
                                 attribute_text, count=1, flags=re.I)
@@ -241,7 +264,13 @@ def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=Fa
         if item.key == "sub_category":
             params[item.key] = SUBCATEGORY_ALIASES.get(params.get("category"), {}).get(value, value)
         elif item.key == "color":
-            params[item.key] = normalize_color_filter(item.value) or value
+            excluded = find_excluded_colors(item.value)
+            if excluded:
+                params["exclude_colors"] = list(dict.fromkeys(
+                    [*params.get("exclude_colors", []), *excluded]
+                ))
+            else:
+                params[item.key] = normalize_color_filter(item.value) or value
         elif item.key == "material":
             params[item.key] = MATERIAL_ALIASES.get(value, value)
         elif item.key == "mechanism":
@@ -272,6 +301,8 @@ def parse_search_request(catalog, text, *, allow_llm=True, allow_unknown_name=Fa
     issues = params.pop("dimension_issues", [])
     params = {key: value for key, value in params.items()
               if value not in (None, "", [], {}) and (value != 0 or key in ("min_price", "max_price"))}
+    if excluded_models:
+        params["exclude_models"] = excluded_models
     explicit_subcategory = next((normalize_name(item.value) for item in reversed(fields)
                                  if item.key == "sub_category"), None)
     context = _subcategory_context(free_attributes, subcategories, params.get("category"), explicit_subcategory)
