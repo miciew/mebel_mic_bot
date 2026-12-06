@@ -22,8 +22,8 @@ SEARCH = Navigation(ITEM_MENU_SEARCH, "search")
 NEW_CUSTOMER = Navigation("➕ Новый клиент", "admin", admin_only=True)
 COMMANDS = {
     "главное меню": HOME, "в главное меню": HOME, "меню": HOME,
-    "избранное": Navigation(FAVORITES, "favorites", client_only=True),
-    "избранные товары": Navigation(FAVORITES, "favorites", client_only=True),
+    "избранное": Navigation(FAVORITES, "favorites"),
+    "избранные товары": Navigation(FAVORITES, "favorites"),
     "каталог": Navigation(ITEM_MENU_CATALOG, "catalog", client_only=True),
     "поиск": SEARCH, "поиск товаров": SEARCH, "поиск мебели": SEARCH,
     "новый поиск": SEARCH, "начать поиск": SEARCH, "начни поиск": SEARCH, "начните поиск": SEARCH,
