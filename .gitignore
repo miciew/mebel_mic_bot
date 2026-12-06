@@ -15,7 +15,7 @@ __pycache__/
 .venv/
 venv/
 tokens.json
-logs/product_errors.log
+/logs/*.log
 data/photo_search_api.db*
 web/node_modules/
 web/.next/
