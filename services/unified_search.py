@@ -14,7 +14,7 @@ from services.search import filter_products, sort_products
 from services.card_settings import get_search_limit
 from services.colors import ANY_COLOR, normalize_color_filter
 from services.mechanisms import normalize_mechanism, WITH_MECHANISM
-from services.search_sorting import sort_search_products, SORT_OPTIONS
+from services.search_sorting import rank_search_products, sort_search_products, SORT_OPTIONS
 
 
 @dataclass
@@ -373,7 +373,11 @@ def execute_search(catalog, params):
         result.missing_model = params["name"]
     if not params.get("name") and not params.get("ids") and params.get("sort") not in SORT_OPTIONS:
         candidates = sort_products(candidates)
-    result.products = sort_search_products(candidates.to_dict("records"), params.get("sort"))
+    products = candidates.to_dict("records")
+    if params.get("sort") in SORT_OPTIONS:
+        result.products = sort_search_products(products, params["sort"], params)
+    else:
+        result.products = rank_search_products(products, params)
     if params.get("similar_mode") == "sizes" and params.get("sort") not in SORT_OPTIONS:
         from services.product_similar import dimension_distance
         result.products.sort(key=lambda product: dimension_distance(product, params))

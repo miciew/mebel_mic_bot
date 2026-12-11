@@ -14,7 +14,7 @@ from services.mechanisms import ANY_MECHANISM, normalize_mechanism, mechanism_ma
 from services.colors import ANY_COLOR, normalize_colors, normalize_color_filter
 from services.card_settings import get_search_limit
 from services.name_search import factory_matches, normalize_name
-from services.search_sorting import sort_search_products, SORT_OPTIONS
+from services.search_sorting import rank_search_products, sort_search_products, SORT_OPTIONS
 
 
 def _has_excluded_model(value, excluded_models):
@@ -1000,6 +1000,7 @@ def search(query, params):
         (
             limit,
             params.get("sort"),
+            params.get("name"),
             params.get("category"),
             params.get("factory"),
             params.get("style"),
@@ -1039,9 +1040,11 @@ def search(query, params):
     products = sorted_df.to_dict("records")
 
     if params.get("sort") in SORT_OPTIONS:
-        products = sort_search_products(products, params["sort"])
-    elif need_llm(query, params, len(products)):
-        products = llm_rerank(query, products)
+        products = sort_search_products(products, params["sort"], params)
+    else:
+        if need_llm(query, params, len(products)):
+            products = llm_rerank(query, products)
+        products = rank_search_products(products, params)
 
     result = products[:limit]
 

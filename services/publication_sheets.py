@@ -3,8 +3,13 @@ import re
 import threading
 import logging
 import time
+from importlib import import_module
 from contextlib import suppress
 from urllib.parse import quote, parse_qs, urlparse
+
+# Предварительно загружаем модуль, который Google Auth импортирует через
+# совместимый путь requests.packages.urllib3.
+import_module("urllib3.util.ssl_")
 
 import requests
 from google.auth.exceptions import TransportError
